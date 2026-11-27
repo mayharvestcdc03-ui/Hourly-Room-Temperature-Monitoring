@@ -1,0 +1,13 @@
+.git
+.gitignore
+.assetsignore
+node_modules
+data
+supabase
+server.js
+package.json
+package-lock.json
+render.yaml
+wrangler.jsonc
+README.md
+*.zip

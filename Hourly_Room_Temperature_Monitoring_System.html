@@ -885,7 +885,9 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
     <button class="secondary tab-btn" id="tab-verify" onclick="showTab('verify')">🔍 Review</button>
     <button class="secondary tab-btn" id="tab-extremes" onclick="showTab('extremes')">🌡️ Highest &amp; Lowest</button>
     <button class="secondary" onclick="downloadSheetPDF()">📄 Download Official PDF (QAC075)</button>
-    <button class="secondary" onclick="exportCSV()">Export CSV</button>
+    <input type="month" id="exportMonth" title="Month to export" style="width:auto">
+    <button class="secondary" onclick="exportMonthCSV()">📅 Export Month (CSV)</button>
+    <button class="secondary" onclick="exportCSV()">Export All (CSV)</button>
    <button class="danger" onclick="resetAllRecords()">Reset All Records</button>
  </div>
 
@@ -1240,18 +1242,25 @@ function getMemCal(i){
   return roomThermos[i]?.cal||"";
 }
 
-// Supabase Cloud Sync Engine
+// ===== Supabase Cloud Sync Engine v2 (per-document table, incremental sync, IndexedDB cache) =====
+// Each record / counter check / signature group / weekly review is its own row in public.room_temp_docs.
+// Only changed documents are uploaded; only changed rows are downloaded (Realtime + 30s incremental poll).
 const SUPABASE_URL = 'https://svquyjpguhrmhzbgynsw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_J6udCVSr_aA2_LYp5QcSGQ_hMFu_wMA';
+const DOC_TABLE = 'room_temp_docs';
+const LEGACY_MERGE_UNTIL = '2027-01-31'; // keep importing stragglers from the old single-row storage until this date
 let supabaseClient = null;
 try {
   if (window.supabase && window.supabase.createClient) {
     supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    console.log('[MHC] Supabase Room Temp Cloud Sync initialized!');
+    console.log('[MHC] Supabase Room Temp Cloud Sync v2 initialized!');
   }
 } catch(e) {}
 
-let syncTimeout = null, isPulling = false;
+let syncTimeout = null, isPulling = false, isPushing = false, pushAgain = false;
+let syncedHash = {};      // "kind|key" -> hash of the version last confirmed on the server ("D" = deleted on server)
+let lastSync = "";        // max server updated_at seen
+let tableReady = true;    // false if room_temp_docs does not exist yet
 
 function setSyncBadge(status, text){
   const el=$("syncBadge");
@@ -1269,209 +1278,233 @@ function setSyncBadge(status, text){
 }
 
 function getFullPayload(){
-  return {
-    records: data,
-    counterChecks: cdata,
-    sheetSigs: sheetSigs,
-    counterSheetSigs: counterSigs,
-    weeklyVerifications: weeklyVer
-  };
+  return { records: data, counterChecks: cdata, sheetSigs: sheetSigs, counterSheetSigs: counterSigs, weeklyVerifications: weeklyVer };
 }
 
+// --- helpers ---
+function fnv(str){ let h=0x811c9dc5; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193); } return (h>>>0).toString(36)+":"+str.length; }
+const recKey = r => String(r.id || `${r.date}_${r.time}_${r.area}`);
+const DOC_MAPS = { sheetSig: () => sheetSigs, counterSig: () => counterSigs, weekly: () => weeklyVer };
+
+// All local documents as Map("kind|key" -> {kind,key,data})
+function localDocs(){
+  const m = new Map();
+  data.forEach(r => { const k = recKey(r); m.set("record|"+k, {kind:"record", key:k, data:r}); });
+  cdata.forEach(c => { const k = recKey(c); m.set("counter|"+k, {kind:"counter", key:k, data:c}); });
+  for(const kind in DOC_MAPS){
+    const obj = DOC_MAPS[kind]();
+    Object.keys(obj).forEach(k => m.set(kind+"|"+k, {kind, key:k, data:obj[k]}));
+  }
+  return m;
+}
+
+// --- IndexedDB cache (no 5 MB localStorage limit) ---
+const IDB_NAME = "mhc_room_temp", IDB_STORE = "cache";
+function idbOpen(){
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(IDB_NAME, 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore(IDB_STORE);
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbGet(key){
+  const db = await idbOpen();
+  return new Promise((res, rej) => { const rq = db.transaction(IDB_STORE).objectStore(IDB_STORE).get(key); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+}
+async function idbSet(key, val){
+  const db = await idbOpen();
+  return new Promise((res, rej) => { const tx = db.transaction(IDB_STORE, "readwrite"); tx.objectStore(IDB_STORE).put(val, key); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+}
+let persistTimer = null;
+function persistLocal(){
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, syncedHash, lastSync })
+      .catch(e => console.warn("[MHC] IndexedDB save failed:", e));
+  }, 800);
+}
+
+// --- push: upload only documents that differ from the server copy ---
 function triggerServerSync(){
+  persistLocal();
   clearTimeout(syncTimeout);
   syncTimeout = setTimeout(pushSync, 400);
 }
 
+let pulledOnce = false;  // never push before we have seen the server copy (protects newer cloud data from stale local copies)
 async function pushSync(){
+  if(!supabaseClient || !tableReady || !pulledOnce){ if(tableReady) setSyncBadge("synced", "Saved Locally"); return; }
+  if(isPushing){ pushAgain = true; return; }
+  isPushing = true;
   try{
-    setSyncBadge("syncing","Saving to cloud...");
-    const payload = getFullPayload();
-    let cloudSaved = false;
-
-    // 1. Save to Supabase Cloud DB
-    if(supabaseClient){
-      try{
-        await supabaseClient.from('party_sync').upsert({
-          room: 'room_temp',
-          data: payload,
-          updated_at: new Date().toISOString()
-        });
-        cloudSaved = true;
-      }catch(e){
-        console.warn('[MHC] Supabase sync error:', e);
+    const docs = localDocs(), rows = [], hashes = {};
+    docs.forEach((d, id) => {
+      const h = fnv(JSON.stringify(d.data));
+      if(syncedHash[id] !== h){ rows.push({kind:d.kind, key:d.key, data:d.data, deleted:false}); hashes[id] = h; }
+    });
+    Object.keys(syncedHash).forEach(id => {           // removed locally -> soft-delete on server
+      if(syncedHash[id] !== "D" && !docs.has(id)){
+        const i = id.indexOf("|");
+        rows.push({kind:id.slice(0,i), key:id.slice(i+1), data:{}, deleted:true}); hashes[id] = "D";
       }
+    });
+    if(!rows.length){ setSyncBadge("synced","Cloud Synced"); return; }
+    setSyncBadge("syncing", `Saving ${rows.length} change(s) to cloud...`);
+    for(let i = 0; i < rows.length; i += 500){
+      const chunk = rows.slice(i, i + 500);
+      const { error } = await supabaseClient.from(DOC_TABLE).upsert(chunk, { onConflict: "kind,key" });
+      if(error) throw error;
+      chunk.forEach(r => { const id = r.kind+"|"+r.key; syncedHash[id] = hashes[id]; });
     }
+    persistLocal();
+    setSyncBadge("synced","Cloud Synced");
+  }catch(e){
+    console.warn('[MHC] Cloud save failed, will retry:', e);
+    setSyncBadge("offline","Saved Locally (will retry)");
+  }finally{
+    isPushing = false;
+    if(pushAgain){ pushAgain = false; triggerServerSync(); }
+  }
+}
 
-    // 2. Also save to Local Server (when running on localhost)
-    if(location.hostname === "localhost" || location.hostname === "127.0.0.1"){
-      try{
-        const res = await fetch("/api/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        if(res.ok) cloudSaved = true;
-      }catch(e){}
-    }
-
-    if(cloudSaved){
-      setSyncBadge("synced","Cloud Synced");
+// --- apply rows coming from the server ---
+function applyRemoteRows(rows){
+  if(!rows || !rows.length) return false;
+  let changed = false, recIdx = null, cIdx = null;
+  const idxOf = (arr) => { const m = new Map(); arr.forEach((x, i) => m.set(recKey(x), i)); return m; };
+  rows.forEach(row => {
+    const id = row.kind + "|" + row.key;
+    const remoteHash = row.deleted ? "D" : fnv(JSON.stringify(row.data));
+    if(row.updated_at && row.updated_at > lastSync) lastSync = row.updated_at;
+    if(syncedHash[id] === remoteHash) return;            // already have this version
+    // local unsaved edit wins (it will be pushed and overwrite the server copy)
+    let local;
+    if(row.kind === "record"){ recIdx = recIdx || idxOf(data); local = recIdx.has(row.key) ? data[recIdx.get(row.key)] : undefined; }
+    else if(row.kind === "counter"){ cIdx = cIdx || idxOf(cdata); local = cIdx.has(row.key) ? cdata[cIdx.get(row.key)] : undefined; }
+    else if(DOC_MAPS[row.kind]) local = DOC_MAPS[row.kind]()[row.key];
+    else return;
+    const localHash = local === undefined ? undefined : fnv(JSON.stringify(local));
+    if(local !== undefined && syncedHash[id] !== undefined && localHash !== syncedHash[id] && localHash !== remoteHash) return;
+    syncedHash[id] = remoteHash;
+    if(localHash === remoteHash) return;
+    changed = true;
+    if(row.kind === "record" || row.kind === "counter"){
+      const arr = row.kind === "record" ? data : cdata;
+      const idx = row.kind === "record" ? recIdx : cIdx;
+      if(row.deleted){ if(idx.has(row.key)){ arr.splice(idx.get(row.key), 1); if(row.kind === "record") recIdx = null; else cIdx = null; } }
+      else if(idx.has(row.key)) arr[idx.get(row.key)] = row.data;
+      else { arr.push(row.data); idx.set(row.key, arr.length - 1); }
     } else {
-      setSyncBadge("synced","Saved Locally");
+      const obj = DOC_MAPS[row.kind]();
+      if(row.deleted) delete obj[row.key]; else obj[row.key] = row.data;
     }
-  } catch(e){
-    setSyncBadge("synced","Saved Locally (Offline)");
-  }
+  });
+  return changed;
 }
 
-function applyServerPayload(sData){
-  if(!sData) return;
-  let changed = false;
-
-  // 1. Records
-  if(Array.isArray(sData.records)){
-    const rMap = new Map();
-    data.forEach(r => rMap.set(r.id || `${r.date}_${r.time}_${r.area}`, r));
-    sData.records.forEach(r => {
-      const k = r.id || `${r.date}_${r.time}_${r.area}`;
-      if(!rMap.has(k)){
-        rMap.set(k, r);
-        changed = true;
-      } else {
-        const ex = rMap.get(k);
-        if(r.verification !== ex.verification || r.verifier !== ex.verifier || r.temp !== ex.temp || r.remarks !== ex.remarks || r.assessment !== ex.assessment){
-          rMap.set(k, { ...ex, ...r });
-          changed = true;
-        }
-      }
-    });
-    if(changed){
-      data = Array.from(rMap.values());
-      localStorage.setItem("hourlyTempRecords", JSON.stringify(data));
-    }
-  }
-
-  // 2. Counter Checks
-  if(Array.isArray(sData.counterChecks)){
-    const cMap = new Map();
-    cdata.forEach(c => cMap.set(c.id || `${c.date}_${c.time}_${c.area}`, c));
-    let cChanged = false;
-    sData.counterChecks.forEach(c => {
-      const k = c.id || `${c.date}_${c.time}_${c.area}`;
-      if(!cMap.has(k)){
-        cMap.set(k, c);
-        cChanged = true;
-      }
-    });
-    if(cChanged){
-      cdata = Array.from(cMap.values());
-      localStorage.setItem("hourlyTempCounterChecks", JSON.stringify(cdata));
-      changed = true;
-    }
-  }
-
-  // 3. Sheet Signatures
-  if(sData.sheetSigs && JSON.stringify(sData.sheetSigs) !== JSON.stringify(sheetSigs)){
-    sheetSigs = { ...sheetSigs, ...sData.sheetSigs };
-    localStorage.setItem("hourlyTempSheetSigs", JSON.stringify(sheetSigs));
-    changed = true;
-  }
-
-  // 4. Counter Sheet Signatures
-  if(sData.counterSheetSigs && JSON.stringify(sData.counterSheetSigs) !== JSON.stringify(counterSigs)){
-    counterSigs = { ...counterSigs, ...sData.counterSheetSigs };
-    localStorage.setItem("hourlyTempCounterSheetSigs", JSON.stringify(counterSigs));
-    changed = true;
-  }
-
-  // 5. Weekly Verifications
-  if(sData.weeklyVerifications && JSON.stringify(sData.weeklyVerifications) !== JSON.stringify(weeklyVer)){
-    weeklyVer = { ...weeklyVer, ...sData.weeklyVerifications };
-    localStorage.setItem("hourlyTempWeeklyVerifications", JSON.stringify(weeklyVer));
-    changed = true;
-  }
-
-  if(changed){
-    render();
-    renderSheet();
-    renderCounterSheet();
-    renderWeeks();
-    refreshLocks();
-  }
-  setSyncBadge("synced","Cloud Synced");
+function rerenderAll(){
+  render(); renderSheet(); renderCounterSheet(); renderWeeks(); refreshLocks();
 }
 
-async function pullServerData(){
-  if(isPulling) return;
+// --- incremental pull ---
+async function pullServerData(overlap){
+  if(isPulling || !supabaseClient || !tableReady) return;
   isPulling = true;
   try{
-    // 1. Try Supabase Cloud DB first
-    if(supabaseClient){
-      try{
-        const { data: sRow, error } = await supabaseClient
-          .from('party_sync')
-          .select('data')
-          .eq('room', 'room_temp')
-          .single();
-        if(!error && sRow && sRow.data){
-          applyServerPayload(sRow.data);
-          isPulling = false;
-          return;
+    // small overlap only on boot (covers rows committed out of order); Realtime covers this while running
+    let since = !lastSync ? "1970-01-01T00:00:00Z" : overlap === true ? new Date(new Date(lastSync).getTime() - 5000).toISOString() : lastSync;
+    let changed = false, total = 0;
+    while(true){
+      const { data: rows, error } = await supabaseClient.from(DOC_TABLE)
+        .select("kind,key,data,deleted,updated_at").gt("updated_at", since)
+        .order("updated_at", { ascending: true }).limit(1000);
+      if(error){
+        if(error.code === "42P01" || error.code === "PGRST205" || /does not exist|schema cache/i.test(error.message||"")){
+          tableReady = false;
+          console.error("[MHC] Table room_temp_docs not found. Run the setup SQL in Supabase.");
+          setSyncBadge("offline","Cloud table missing - saved locally");
         }
-      }catch(e){}
-    }
-
-    // 2. Fallback to local server (only when running on localhost)
-    if(location.hostname === "localhost" || location.hostname === "127.0.0.1"){
-      const res = await fetch("/api/data");
-      if(res.ok){
-        const sData = await res.json();
-        if(sData) applyServerPayload(sData);
+        throw error;
       }
+      if(applyRemoteRows(rows)) changed = true;
+      total += rows.length;
+      if(rows.length < 1000) break;
+      since = rows[rows.length - 1].updated_at;
+      if(total > 0) setSyncBadge("syncing", `Downloading records... (${total})`);
     }
-  } catch(e){
-    // Background polling catch
+    pulledOnce = true;
+    if(changed){ persistLocal(); rerenderAll(); }
+    else if(total) persistLocal();
+    setSyncBadge("synced","Cloud Synced");
+  }catch(e){
+    if(tableReady) setSyncBadge("offline","Offline - saved locally");
+  }finally{
+    isPulling = false;
   }
-  isPulling = false;
 }
 
-// Setup Supabase Realtime Listener for Instant Updates across PCs
-if(supabaseClient){
+// --- one-time import from the old single-row storage (party_sync / room_temp). Never deletes the old row. ---
+async function mergeLegacyRow(){
+  if(!supabaseClient || !tableReady || currentStamp().date > LEGACY_MERGE_UNTIL) return;
+  try{ if(localStorage.getItem("mhc_legacy_merge_day") === currentStamp().date) return; }catch(e){}  // at most once per device per day
   try{
-    supabaseClient
-      .channel('realtime_room_temp')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'party_sync', filter: 'room=eq.room_temp' }, payload => {
-        if(payload.new && payload.new.data){
-          applyServerPayload(payload.new.data);
-        }
-      })
-      .subscribe();
-  }catch(e){}
+    const { data: sRow, error } = await supabaseClient.from('party_sync').select('data').eq('room','room_temp').maybeSingle();
+    if(error || !sRow || !sRow.data) return;
+    try{ localStorage.setItem("mhc_legacy_merge_day", currentStamp().date); }catch(e){}
+    const L = sRow.data, known = id => syncedHash[id] !== undefined;
+    let added = 0;
+    const have = new Set([...data.map(recKey)]), haveC = new Set([...cdata.map(recKey)]);
+    (L.records||[]).forEach(r => { const k = recKey(r); if(!have.has(k) && !known("record|"+k)){ data.push(r); have.add(k); added++; } });
+    (L.counterChecks||[]).forEach(c => { const k = recKey(c); if(!haveC.has(k) && !known("counter|"+k)){ cdata.push(c); haveC.add(k); added++; } });
+    [["sheetSig", L.sheetSigs], ["counterSig", L.counterSheetSigs], ["weekly", L.weeklyVerifications]].forEach(([kind, src]) => {
+      const obj = DOC_MAPS[kind]();
+      Object.keys(src||{}).forEach(k => { if(obj[k] === undefined && !known(kind+"|"+k)){ obj[k] = src[k]; added++; } });
+    });
+    if(added){
+      console.log(`[MHC] Imported ${added} item(s) from legacy storage.`);
+      rerenderAll();
+      await pushSync();
+    }
+  }catch(e){ console.warn("[MHC] Legacy merge skipped:", e); }
 }
 
-// Background polling every 3.5s
-setInterval(pullServerData, 3500);
-
-async function resetAllRecords(){
-  const ok=confirm("WARNING: This will permanently delete ALL saved monitoring records, counter check records, monitoring sheet signatures, and weekly verifications from this device and the cloud server. Continue?");
-  if(!ok)return;
-  ["hourlyTempRecords","hourlyTempCounterChecks","hourlyTempSheetSigs","hourlyTempCounterSheetSigs","hourlyTempWeeklyVerifications"].forEach(key=>localStorage.removeItem(key));
-  data=[]; cdata=[]; sheetSigs={}; counterSigs={}; weeklyVer={};
+// --- boot ---
+async function bootSync(){
+  try{
+    const st = await idbGet("state");
+    if(st && st.v === 2){
+      data = st.data||[]; cdata = st.cdata||[]; sheetSigs = st.sheetSigs||{}; counterSigs = st.counterSigs||{}; weeklyVer = st.weeklyVer||{};
+      syncedHash = st.syncedHash||{}; lastSync = st.lastSync||"";
+      rerenderAll();
+    }
+  }catch(e){ console.warn("[MHC] IndexedDB unavailable:", e); }
+  // Old localStorage copies are no longer used (they hit the 5 MB limit); free the space.
+  ["hourlyTempRecords","hourlyTempCounterChecks","hourlyTempSheetSigs","hourlyTempCounterSheetSigs","hourlyTempWeeklyVerifications"].forEach(k => { try{ localStorage.removeItem(k); }catch(e){} });
+  await pullServerData(true);
+  await mergeLegacyRow();
+  await pushSync();          // upload anything saved while offline
+  persistLocal();
   if(supabaseClient){
     try{
-      await supabaseClient.from('party_sync').upsert({
-        room: 'room_temp',
-        data: { records:[], counterChecks:[], sheetSigs:{}, counterSheetSigs:{}, weeklyVerifications:{} },
-        updated_at: new Date().toISOString()
-      });
+      supabaseClient.channel('realtime_room_temp_docs')
+        .on('postgres_changes', { event: '*', schema: 'public', table: DOC_TABLE }, payload => {
+          if(payload.new && payload.new.kind && applyRemoteRows([payload.new])){ persistLocal(); rerenderAll(); }
+        })
+        .subscribe();
     }catch(e){}
   }
-  if(location.hostname === "localhost" || location.hostname === "127.0.0.1"){
-    try{
-      await fetch("/api/reset", { method: "POST" });
-    }catch(e){}
-  }
+  setInterval(() => { pullServerData().then(pushSync); }, 30000);
+  window.addEventListener("online", () => { pullServerData().then(pushSync); });
+}
+
+async function resetAllRecords(){
+  const ok=confirm("WARNING: This will remove ALL monitoring records, counter check records, monitoring sheet signatures, and weekly verifications from every device. (A soft-deleted copy is kept in the cloud database for audit purposes.) Continue?");
+  if(!ok)return;
+  if(prompt('Type RESET to confirm:') !== 'RESET') return;
+  data=[]; cdata=[]; sheetSigs={}; counterSigs={}; weeklyVer={};
+  await pushSync();
+  await idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, syncedHash, lastSync }).catch(()=>{});
   alert("All saved records have been reset. The system will now reload.");
   location.reload();
 }
@@ -1506,13 +1539,13 @@ function isCompliant(area,temp){
 }
 
 function save(){
-  localStorage.setItem("hourlyTempRecords",JSON.stringify(data));
+  persistLocal();
   render();
   triggerServerSync();
 }
 
 function saveC(){
-  localStorage.setItem("hourlyTempCounterChecks",JSON.stringify(cdata));
+  persistLocal();
   renderCounter();
   triggerServerSync();
 }
@@ -2274,6 +2307,33 @@ function exportCSV(){
  URL.revokeObjectURL(a.href);
 }
 
+// Export one month (for HACCP / audit offline copies)
+function exportMonthCSV(){
+ const m=$("exportMonth").value;
+ if(!m){alert("Please choose a month to export.");return}
+ const recs=data.filter(r=>String(r.date||"").startsWith(m)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ if(!recs.length){alert("No records found for "+m+".");return}
+ const cols=["date","time","area","temp","standard","assessment","monitor","shift","thermo","calibration","remarks","verification","verifier","verifyDate","decisionRemarks"];
+ const head=[...cols,"counterChecker","counterTime","counterTemp","counterResult","counterSigned"];
+ const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+ const lines=recs.map(r=>{
+  const cc=cdata.filter(x=>String(x.linkedId)===String(r.id)).sort((a,b)=>b.id-a.id)[0];
+  return [...cols.map(k=>q(r[k])),q(cc?cc.checker:""),q(cc?cc.time:""),q(cc?cc.temp:""),q(cc?cc.result:""),q(cc?(ocSig(cc)?"Yes":"No"):"")].join(",");
+ });
+ const wk=Object.keys(weeklyVer).filter(k=>k.startsWith(m)||(weeklyVer[k]||[]).some(v=>String(v.date||"").startsWith(m)));
+ let csv=[head.join(","),...lines].join("\n");
+ if(wk.length){
+  csv+="\n\nWEEKLY REVIEWS\n"+["week","reviewer","reviewDate","decision","remarks","recordsReviewed","action","result","disposition"].join(",")+"\n"+
+   wk.sort().flatMap(k=>(weeklyVer[k]||[]).map(v=>[q(k),q(v.verifier),q(v.date),q(v.decision),q(v.remarks),q(v.count),q(v.dev?.action),q(v.dev?.result),q(v.dev?.disp)].join(","))).join("\n");
+ }
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));
+ a.download=`Hourly_Room_Temperature_${m}.csv`;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ toast(`Exported ${recs.length} record(s) for ${m}.`);
+}
+
 // Counter Check Module
 const COUNTER_TOL=1.0;
 function ocSig(c){
@@ -2294,7 +2354,7 @@ function saveCounterSig(){
  if(!name){alert("There are no counter checks on this date yet, so there is nobody to sign.");return}
  if(c.dataset.has!=="1"){alert("Please sign in the signature box first.");return}
  let list=(counterSigs[d]||[]).filter(g=>g.name!==name);list.push({name,sig:c.toDataURL()});counterSigs[d]=list;
- localStorage.setItem("hourlyTempCounterSheetSigs",JSON.stringify(counterSigs));
+ persistLocal();
  clearPad(c);
  render();
  triggerServerSync();
@@ -2303,7 +2363,7 @@ function saveCounterSig(){
 function removeCounterSig(d,i){
  if(!confirm("Remove this signature?"))return;
  counterSigs[d].splice(i,1);
- localStorage.setItem("hourlyTempCounterSheetSigs",JSON.stringify(counterSigs));
+ persistLocal();
  render();
  triggerServerSync();
 }
@@ -2550,7 +2610,7 @@ function saveSheetSig(){
  if(!name){alert("There are no monitoring records on this shift and date yet, so there is nobody to sign.");return}
  if(c.dataset.has!=="1"){alert("Please sign in the signature box first.");return}
  let key=d+"|"+sh,list=(sheetSigs[key]||[]).filter(g=>g.name!==name);list.push({name,sig:c.toDataURL()});sheetSigs[key]=list;
- localStorage.setItem("hourlyTempSheetSigs",JSON.stringify(sheetSigs));
+ persistLocal();
  clearSheetPad();
  renderSheet();
  triggerServerSync();
@@ -2559,7 +2619,7 @@ function saveSheetSig(){
 function removeSheetSig(key,i){
  if(!confirm("Remove this signature?"))return;
  sheetSigs[key].splice(i,1);
- localStorage.setItem("hourlyTempSheetSigs",JSON.stringify(sheetSigs));
+ persistLocal();
  renderSheet();
  triggerServerSync();
 }
@@ -3175,7 +3235,7 @@ function submitWeek(){
  let pend=w.rs.filter(r=>!r.verification || r.verification==="Pending Verification" || r.verification==="Pending Review" || r.verification==="Reviewed" || r.verification==="Verified"),dec=$("decision").value,name=vName(),dt=$("verifyDate").value,rm=$("verifyRemarks").value.trim();
  pend.forEach(r=>{r.verification=dec;r.verifier=name;r.verifyDate=dt;r.decisionRemarks=rm});
  (weeklyVer[k]=weeklyVer[k]||[]).push({verifier:name,date:dt,decision:dec,remarks:rm,sig:$("vPad").toDataURL(),count:pend.length,checks:{q2:$("vq2").value,q3:$("vq3").value,q4:$("vq4").value},dev:hasDev?{action:$("vAction").value.trim(),result:$("vResult").value.trim(),disp:$("vDisp").value.trim()}:null});
- localStorage.setItem("hourlyTempWeeklyVerifications",JSON.stringify(weeklyVer));
+ persistLocal();
  save();
  closeWeek();
  triggerServerSync();
@@ -3202,14 +3262,15 @@ buildCounterRooms();
 
 // Set initial current date and current shift across forms
 setSheetDateToday();
+$("exportMonth").value = currentStamp().date.slice(0,7);
 $("cSheetDate").value = currentStamp().date;
 $("cShift").value = getCurrentShift();
 const monShift = $("shift");
 if(monShift && !monShift.value) monShift.value = getCurrentShift();
 
 // Initial pull from cloud storage
-pullServerData();
 render();
+bootSync();
 </script>
 </body>
 </html>
