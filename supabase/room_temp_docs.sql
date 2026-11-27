@@ -19,6 +19,7 @@ create trigger room_temp_touch before insert or update on public.room_temp_docs
 for each row execute function public.room_temp_touch();
 
 -- Same access level as the existing party_sync table (anon read/write). No DELETE policy: audit trail is kept.
+grant all on public.room_temp_docs to anon, authenticated, service_role;
 alter table public.room_temp_docs enable row level security;
 drop policy if exists "room_temp anon read"   on public.room_temp_docs;
 drop policy if exists "room_temp anon insert" on public.room_temp_docs;
