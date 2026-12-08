@@ -1,5 +1,5 @@
 -- Hourly Room Temperature Monitoring: per-document storage (1+ year retention)
--- Run once in Supabase Dashboard -> SQL Editor (project svquyjpguhrmhzbgynsw).
+-- Run once in Supabase Dashboard -> SQL Editor (project xhrgkjfyjkjagrxydssu).
 
 create table if not exists public.room_temp_docs (
   kind       text        not null,   -- 'record' | 'counter' | 'sheetSig' | 'counterSig' | 'weekly'

@@ -1245,10 +1245,10 @@ function getMemCal(i){
 // ===== Supabase Cloud Sync Engine v2 (per-document table, incremental sync, IndexedDB cache) =====
 // Each record / counter check / signature group / weekly review is its own row in public.room_temp_docs.
 // Only changed documents are uploaded; only changed rows are downloaded (Realtime + 30s incremental poll).
-const SUPABASE_URL = 'https://svquyjpguhrmhzbgynsw.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_J6udCVSr_aA2_LYp5QcSGQ_hMFu_wMA';
+const SUPABASE_URL = 'https://xhrgkjfyjkjagrxydssu.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_yAs1A2pIJMVgvJbWZypcvw_ScQNWSpb';
 const DOC_TABLE = 'room_temp_docs';
-const LEGACY_MERGE_UNTIL = '2027-01-31'; // keep importing stragglers from the old single-row storage until this date
+const LEGACY_MERGE_UNTIL = '2026-01-01'; // migration to dedicated room_temp_docs project complete
 let supabaseClient = null;
 try {
   if (window.supabase && window.supabase.createClient) {
