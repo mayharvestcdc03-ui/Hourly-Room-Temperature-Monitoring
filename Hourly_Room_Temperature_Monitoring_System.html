@@ -814,6 +814,10 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
 }
 
 @media print {
+  @page {
+    size: landscape;
+    margin: 5mm;
+  }
   body * {
     visibility: hidden !important;
   }
@@ -2732,6 +2736,7 @@ let _currentQacShift = null;
 let _cachedLogoDataUrl = "";
 
 function buildQAC075Html(d, sh, hideActions){
+  const forPdf = Boolean(hideActions);
   const labelD = new Date(d + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const shiftLabels = { "Day Shift": "Day Shift (5:00 AM – 2:00 PM)", "Mid Shift": "Mid Shift (1:00 PM – 10:00 PM)", "Night Shift": "Night Shift (9:00 PM – 6:00 AM)" };
   const shLabel = shiftLabels[sh] || sh;
@@ -2790,24 +2795,24 @@ function buildQAC075Html(d, sh, hideActions){
     // Hourly monitoring cells
     const hourCells = allHours.map(h => {
       const match = areaRecs.find(r => Number(r.time.slice(0, 2)) === h);
-      if (!match) return `<td style="border:1px solid #cbd5e1;text-align:center;color:#94a3b8;font-size:11px;">—</td>`;
+      if (!match) return `<td style="border:1px solid #cbd5e1;text-align:center;color:#94a3b8;font-size:9.5px;padding:3px 2px;">—</td>`;
       const isNA = match.temp === "N/A" || String(match.assessment).includes("N/A");
-      if (isNA) return `<td style="border:1px solid #cbd5e1;text-align:center;color:#64748b;font-weight:700;font-size:11px;background:#f8fafc;">N/A</td>`;
+      if (isNA) return `<td style="border:1px solid #cbd5e1;text-align:center;color:#64748b;font-weight:700;font-size:9.5px;background:#f8fafc;padding:3px 2px;">N/A</td>`;
       const isDev = match.assessment === "Deviation";
       const val = typeof match.temp === "number" ? match.temp.toFixed(1) + "°C" : match.temp;
-      return `<td style="border:1px solid ${isDev ? '#fca5a5' : '#cbd5e1'};text-align:center;color:${isDev ? '#b91c1c' : '#0f172a'};font-weight:700;font-size:11px;background:${isDev ? '#fee2e2' : '#ffffff'};">${esc(val)}</td>`;
+      return `<td style="border:1px solid ${isDev ? '#fca5a5' : '#cbd5e1'};text-align:center;color:${isDev ? '#b91c1c' : '#0f172a'};font-weight:700;font-size:9.5px;background:${isDev ? '#fee2e2' : '#ffffff'};padding:3px 2px;">${esc(val)}</td>`;
     }).join("");
 
     // OIC/PLI CC Cell
     const ccMatch = cRecs.filter(r => r.area === areaName).sort((x, y) => y.id - x.id)[0];
-    let ccHtml = `<span style="color:#94a3b8;font-size:11px;">Pending</span>`;
+    let ccHtml = `<span style="color:#94a3b8;font-size:9.5px;">Pending</span>`;
     if (ccMatch) {
       if (ccMatch.temp === "N/A") {
-        ccHtml = `<b style="color:#64748b;">N/A</b><small style="display:block;color:#64748b;font-size:9.5px;">(Matched)</small>`;
+        ccHtml = `<b style="color:#64748b;font-size:9.5px;">N/A</b><small style="display:block;color:#64748b;font-size:8.5px;line-height:1.1;">(Matched)</small>`;
       } else {
         const isDiscrepancy = ccMatch.result === "Discrepancy" || ccMatch.assessment === "Deviation";
         const ccVal = typeof ccMatch.temp === "number" ? ccMatch.temp.toFixed(1) + "°C" : ccMatch.temp;
-        ccHtml = `<div style="font-weight:800;color:${isDiscrepancy ? '#dc2626' : '#16a34a'};font-size:11.5px;">${esc(ccVal)}</div><small style="display:block;color:${isDiscrepancy ? '#dc2626' : '#16a34a'};font-weight:700;font-size:9.5px;">(${isDiscrepancy ? 'Discrepancy' : 'Matched'})</small>`;
+        ccHtml = `<div style="font-weight:800;color:${isDiscrepancy ? '#dc2626' : '#16a34a'};font-size:9.5px;line-height:1.15;">${esc(ccVal)}</div><small style="display:block;color:${isDiscrepancy ? '#dc2626' : '#16a34a'};font-weight:700;font-size:8.5px;line-height:1.1;">(${isDiscrepancy ? 'Discrepancy' : 'Matched'})</small>`;
       }
     }
 
@@ -2816,28 +2821,32 @@ function buildQAC075Html(d, sh, hideActions){
     const remVal = (remMatch && remMatch.remarks) ? remMatch.remarks : (areaRecs.length ? "N/A" : "—");
 
     return `<tr>
-      <td style="border:1px solid #cbd5e1;text-align:center;font-size:11px;font-weight:700;color:#64748b;padding:5px 2px;">${i + 1}</td>
-      <td style="border:1px solid #cbd5e1;text-align:left;font-size:11px;font-weight:750;color:#0e2940;padding:5px 8px;white-space:nowrap;">${esc(areaName)}</td>
-      <td style="border:1px solid #cbd5e1;text-align:center;font-size:10.5px;color:#475569;padding:5px 4px;white-space:nowrap;">${esc(stdSpec)}</td>
+      <td style="border:1px solid #cbd5e1;text-align:center;font-size:9.5px;font-weight:700;color:#64748b;padding:3px 2px;">${i + 1}</td>
+      <td style="border:1px solid #cbd5e1;text-align:left;font-size:9.5px;font-weight:750;color:#0e2940;padding:3px 6px;white-space:nowrap;">${esc(areaName)}</td>
+      <td style="border:1px solid #cbd5e1;text-align:center;font-size:9px;color:#475569;padding:3px 4px;white-space:nowrap;">${esc(stdSpec)}</td>
       ${hourCells}
-      <td style="border:1px solid #cbd5e1;text-align:center;padding:4px 6px;background:#f8fafc;white-space:nowrap;">${ccHtml}</td>
-      <td style="border:1px solid #cbd5e1;text-align:left;font-size:10.5px;color:#475569;padding:5px 8px;">${esc(remVal)}</td>
+      <td style="border:1px solid #cbd5e1;text-align:center;padding:2px 4px;background:#f8fafc;white-space:nowrap;">${ccHtml}</td>
+      <td style="border:1px solid #cbd5e1;text-align:left;font-size:9px;color:#475569;padding:3px 5px;word-break:break-word;">${esc(remVal)}</td>
     </tr>`;
   }).join("");
 
+  const wrapStyle = forPdf
+    ? "background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;padding:12px 14px;width:1060px;margin:0;box-sizing:border-box;"
+    : "background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;padding:16px 20px;border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,0.08);max-width:1080px;margin:0 auto;box-sizing:border-box;";
+
   return `
-  <div style="background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;padding:20px 24px;border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,0.08);max-width:1160px;margin:0 auto;box-sizing:border-box;">
+  <div style="${wrapStyle}">
     
     <!-- Top Header -->
-    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2.5px solid #10b981;padding-bottom:12px;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <img src="${logoSrc}" style="height:46px;width:auto;object-fit:contain;" alt="MHC Logo" onerror="this.style.display='none'">
+    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #10b981;padding-bottom:8px;margin-bottom:8px;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="${logoSrc}" style="height:38px;width:auto;object-fit:contain;" alt="MHC Logo" onerror="this.style.display='none'">
         <div>
-          <h1 style="margin:0;font-size:18px;font-weight:900;color:#065f46;letter-spacing:0.02em;">MAY HARVEST CORPORATION</h1>
-          <p style="margin:2px 0 0;font-size:10.5px;font-weight:750;color:#0d9488;letter-spacing:0.04em;">COLD STORAGE &amp; CLEAN ROOM TEMPERATURE MONITORING, COUNTER-CHECKING &amp; QA AUDIT REPORT</p>
+          <h1 style="margin:0;font-size:16px;font-weight:900;color:#065f46;letter-spacing:0.02em;">MAY HARVEST CORPORATION</h1>
+          <p style="margin:1px 0 0;font-size:9.5px;font-weight:750;color:#0d9488;letter-spacing:0.04em;">COLD STORAGE &amp; CLEAN ROOM TEMPERATURE MONITORING, COUNTER-CHECKING &amp; QA AUDIT REPORT</p>
         </div>
       </div>
-      <div style="text-align:right;font-size:10.5px;color:#64748b;line-height:1.4;">
+      <div style="text-align:right;font-size:9.5px;color:#64748b;line-height:1.35;">
         <div><b>Doc Ref:</b> <span style="color:#0f172a;font-weight:700;">QAC075</span></div>
         <div><b>Revision:</b> Rev. 02 (Cloud Live)</div>
         <div><b>Generated:</b> ${nowGen}</div>
@@ -2845,33 +2854,33 @@ function buildQAC075Html(d, sh, hideActions){
     </div>
 
     <!-- Green KPI Summary Strip -->
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:8px 14px;margin-bottom:12px;gap:8px;">
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);background:#f0fdf4;border:1.5px solid #86efac;border-radius:6px;padding:6px 12px;margin-bottom:8px;gap:8px;">
       <div>
-        <small style="display:block;font-size:9.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">MONITORING DATE</small>
-        <b style="font-size:12px;color:#0f172a;">${labelD}</b>
+        <small style="display:block;font-size:8.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">MONITORING DATE</small>
+        <b style="font-size:11px;color:#0f172a;">${labelD}</b>
       </div>
       <div>
-        <small style="display:block;font-size:9.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">SHIFT SCHEDULE</small>
-        <b style="font-size:12px;color:#0f172a;">${esc(shLabel)}</b>
+        <small style="display:block;font-size:8.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">SHIFT SCHEDULE</small>
+        <b style="font-size:11px;color:#0f172a;">${esc(shLabel)}</b>
       </div>
       <div>
-        <small style="display:block;font-size:9.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">MONITORED UNITS</small>
-        <b style="font-size:12px;color:#0f172a;">${recs.length} Logged / ${devRecs.length} Deviation(s)</b>
+        <small style="display:block;font-size:8.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">MONITORED UNITS</small>
+        <b style="font-size:11px;color:#0f172a;">${recs.length} Logged / ${devRecs.length} Deviation(s)</b>
       </div>
       <div>
-        <small style="display:block;font-size:9.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">COUNTER-CHECKS &amp; VERIFICATION</small>
-        <b style="font-size:12px;color:#0f172a;">${cRecs.length} CC Checked / ${cDiscrepancy} Discrepancy</b>
+        <small style="display:block;font-size:8.5px;font-weight:750;color:#15803d;letter-spacing:0.04em;">COUNTER-CHECKS &amp; VERIFICATION</small>
+        <b style="font-size:11px;color:#0f172a;">${cRecs.length} CC Checked / ${cDiscrepancy} Discrepancy</b>
       </div>
     </div>
 
     <!-- Thermometer / ITME Info Cards (Side-by-Side) -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
       <!-- Monitoring ITME Card -->
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;">
-        <div style="font-size:10px;font-weight:800;color:#0e2940;letter-spacing:0.04em;margin-bottom:6px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;">
+        <div style="font-size:9px;font-weight:800;color:#0e2940;letter-spacing:0.04em;margin-bottom:4px;">
           THERMOMETER / ITME INFORMATION (MONITORING)
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:10.5px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:9.5px;">
           <div><span style="color:#64748b;">Thermometer Used</span><br><b style="color:#0f172a;">${esc(thermoUsed)}</b></div>
           <div><span style="color:#64748b;">ITME / Serial No.</span><br><b style="color:#0f172a;">${esc(thermoUsed)}</b></div>
           <div><span style="color:#64748b;">Calibration Date</span><br><b style="color:#0f172a;">${esc(calibDate)}</b></div>
@@ -2880,11 +2889,11 @@ function buildQAC075Html(d, sh, hideActions){
       </div>
 
       <!-- Counter-Check ITME Card -->
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;">
-        <div style="font-size:10px;font-weight:800;color:#0e2940;letter-spacing:0.04em;margin-bottom:6px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;">
+        <div style="font-size:9px;font-weight:800;color:#0e2940;letter-spacing:0.04em;margin-bottom:4px;">
           THERMOMETER / ITME INFORMATION (COUNTER-CHECK)
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:10.5px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:9.5px;">
           <div><span style="color:#64748b;">Thermometer Used</span><br><b style="color:#0f172a;">${esc(cThermoUsed)}</b></div>
           <div><span style="color:#64748b;">ITME / Serial No.</span><br><b style="color:#0f172a;">${esc(cThermoUsed)}</b></div>
           <div><span style="color:#64748b;">Calibration Date</span><br><b style="color:#0f172a;">${esc(cCalibDate)}</b></div>
@@ -2894,19 +2903,19 @@ function buildQAC075Html(d, sh, hideActions){
     </div>
 
     <!-- Main Unified Table -->
-    <div style="overflow-x:auto;margin-bottom:14px;">
-      <table style="width:100%;border-collapse:collapse;border:1.5px solid #94a3b8;font-size:11px;">
+    <div style="${forPdf ? 'margin-bottom:8px;' : 'overflow-x:auto;margin-bottom:10px;'}">
+      <table style="width:100%;border-collapse:collapse;border:1.5px solid #94a3b8;font-size:9.5px;">
         <thead>
           <tr style="background:#e0e7ff;color:#1e293b;">
-            <th rowspan="2" style="border:1px solid #94a3b8;width:30px;padding:6px 2px;text-align:center;">#</th>
-            <th rowspan="2" style="border:1px solid #94a3b8;width:190px;padding:6px 8px;text-align:left;">ROOM / FACILITY</th>
-            <th rowspan="2" style="border:1px solid #94a3b8;width:115px;padding:6px 4px;text-align:center;">STD SPEC</th>
-            <th colspan="${allHours.length}" style="border:1px solid #94a3b8;padding:4px;text-align:center;font-weight:800;letter-spacing:0.03em;">MONITORING TIME (HOURLY IN °C)</th>
-            <th rowspan="2" style="border:1px solid #94a3b8;width:95px;padding:6px 4px;text-align:center;">OIC/PLI CC</th>
-            <th rowspan="2" style="border:1px solid #94a3b8;width:130px;padding:6px 8px;text-align:left;">REMARKS / ACTIONS</th>
+            <th rowspan="2" style="border:1px solid #94a3b8;width:24px;padding:4px 2px;text-align:center;">#</th>
+            <th rowspan="2" style="border:1px solid #94a3b8;width:165px;padding:4px 6px;text-align:left;">ROOM / FACILITY</th>
+            <th rowspan="2" style="border:1px solid #94a3b8;width:96px;padding:4px 4px;text-align:center;">STD SPEC</th>
+            <th colspan="${allHours.length}" style="border:1px solid #94a3b8;padding:3px;text-align:center;font-weight:800;letter-spacing:0.03em;">MONITORING TIME (HOURLY IN °C)</th>
+            <th rowspan="2" style="border:1px solid #94a3b8;width:80px;padding:4px 4px;text-align:center;">OIC/PLI CC</th>
+            <th rowspan="2" style="border:1px solid #94a3b8;width:120px;padding:4px 6px;text-align:left;">REMARKS / ACTIONS</th>
           </tr>
           <tr style="background:#f1f5f9;color:#334155;">
-            ${allHours.map(h => `<th style="border:1px solid #94a3b8;padding:4px 2px;text-align:center;font-size:10px;font-weight:700;">${pad(h)}:00</th>`).join("")}
+            ${allHours.map(h => `<th style="border:1px solid #94a3b8;padding:3px 2px;text-align:center;font-size:9px;font-weight:700;">${pad(h)}:00</th>`).join("")}
           </tr>
         </thead>
         <tbody>
@@ -2916,37 +2925,37 @@ function buildQAC075Html(d, sh, hideActions){
     </div>
 
     <!-- QA Pre-Verification Checklist (QAC075) -->
-    <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:9px 14px;margin-bottom:14px;">
-      <div style="color:#15803d;font-weight:800;font-size:10.5px;letter-spacing:0.04em;margin-bottom:6px;">
+    <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:6px;padding:6px 12px;margin-bottom:8px;">
+      <div style="color:#15803d;font-weight:800;font-size:9.5px;letter-spacing:0.04em;margin-bottom:4px;">
         QA PRE-VERIFICATION CHECKLIST (QAC075)
       </div>
-      <div style="display:flex;gap:28px;flex-wrap:wrap;font-size:11px;color:#1e293b;font-weight:600;">
-        <label style="display:flex;align-items:center;gap:6px;">
-          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:15px;height:15px;">
+      <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:10px;color:#1e293b;font-weight:600;">
+        <label style="display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:13px;height:13px;">
           1. Perform ice point verification
         </label>
-        <label style="display:flex;align-items:center;gap:6px;">
-          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:15px;height:15px;">
+        <label style="display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:13px;height:13px;">
           2. Calibrated Thermometer
         </label>
-        <label style="display:flex;align-items:center;gap:6px;">
-          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:15px;height:15px;">
+        <label style="display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" checked disabled style="accent-color:#16a34a;width:13px;height:13px;">
           3. Clean and sanitized thermometer
         </label>
       </div>
     </div>
 
     <!-- 3 Signature Cards -->
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:${forPdf ? '0' : '12px'};">
       <!-- Card 1: MONITORED BY -->
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;">
-        <div style="font-weight:800;font-size:11px;color:#0e2940;margin-bottom:8px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;">
+        <div style="font-weight:800;font-size:9.5px;color:#0e2940;margin-bottom:5px;">
           1. MONITORED BY (PLI MONITOR)
         </div>
-        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:6px;height:65px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;">
-          ${pliSig ? `<img src="${pliSig}" style="max-height:55px;max-width:200px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:11px;">Digital Signature Pending</span>`}
+        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:5px;height:44px;display:flex;align-items:center;justify-content:center;margin-bottom:5px;">
+          ${pliSig ? `<img src="${pliSig}" style="max-height:38px;max-width:170px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:9.5px;">Digital Signature Pending</span>`}
         </div>
-        <div style="font-size:10.5px;color:#334155;line-height:1.45;">
+        <div style="font-size:9.5px;color:#334155;line-height:1.35;">
           <div>Name: <b>${esc(pliName)}</b></div>
           <div>Designation: <b>Cold Storage PLI Monitor</b></div>
           <div>Date &amp; Shift: <b>${esc(d)} • ${esc(sh)}</b></div>
@@ -2954,14 +2963,14 @@ function buildQAC075Html(d, sh, hideActions){
       </div>
 
       <!-- Card 2: COUNTER-CHECKED BY -->
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;">
-        <div style="font-weight:800;font-size:11px;color:#0e2940;margin-bottom:8px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;">
+        <div style="font-weight:800;font-size:9.5px;color:#0e2940;margin-bottom:5px;">
           2. COUNTER-CHECKED BY (OIC / PLI)
         </div>
-        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:6px;height:65px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;">
-          ${chkSig ? `<img src="${chkSig}" style="max-height:55px;max-width:200px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:11px;">Digital Signature Pending</span>`}
+        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:5px;height:44px;display:flex;align-items:center;justify-content:center;margin-bottom:5px;">
+          ${chkSig ? `<img src="${chkSig}" style="max-height:38px;max-width:170px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:9.5px;">Digital Signature Pending</span>`}
         </div>
-        <div style="font-size:10.5px;color:#334155;line-height:1.45;">
+        <div style="font-size:9.5px;color:#334155;line-height:1.35;">
           <div>Name: <b>${esc(chkName)}</b></div>
           <div>Designation: <b>Cold Storage OIC / Counter-Checker</b></div>
           <div>Status: <b>${cRecs.length} Room(s) Counter-Checked</b></div>
@@ -2969,14 +2978,14 @@ function buildQAC075Html(d, sh, hideActions){
       </div>
 
       <!-- Card 3: VERIFIED & APPROVED BY -->
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;">
-        <div style="font-weight:800;font-size:11px;color:#0e2940;margin-bottom:8px;">
+      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;">
+        <div style="font-weight:800;font-size:9.5px;color:#0e2940;margin-bottom:5px;">
           3. VERIFIED &amp; APPROVED BY (QA)
         </div>
-        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:6px;height:65px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;">
-          ${revSig ? `<img src="${revSig}" style="max-height:55px;max-width:200px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:11px;">QA Digital Signature Pending</span>`}
+        <div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:5px;height:44px;display:flex;align-items:center;justify-content:center;margin-bottom:5px;">
+          ${revSig ? `<img src="${revSig}" style="max-height:38px;max-width:170px;object-fit:contain;" alt="Signature">` : `<span style="color:#94a3b8;font-style:italic;font-size:9.5px;">QA Digital Signature Pending</span>`}
         </div>
-        <div style="font-size:10.5px;color:#334155;line-height:1.45;">
+        <div style="font-size:9.5px;color:#334155;line-height:1.35;">
           <div>Name: <b>${esc(revName)}</b></div>
           <div>Designation: <b>Plant Quality Assurance / Supervisor</b></div>
           <div>Audit Status: <b>${esc(revStatus)}</b></div>
@@ -3016,6 +3025,81 @@ function openQACReportPreview(source){
   renderQAC075Report(d, sh);
 }
 
+async function generateQAC075PdfBlob(d, sh, opts){
+  opts = opts || {};
+  await preloadLogoDataUrl();
+  const REPORT_W = 1060;
+  const host = document.createElement("div");
+  host.style.width = REPORT_W + "px";
+  host.style.margin = "0";
+  host.style.padding = "0";
+  host.style.background = "#ffffff";
+  host.style.boxSizing = "border-box";
+  host.innerHTML = buildQAC075Html(d, sh, true);
+
+  const worker = html2pdf().set({
+    margin:      [5, 5, 5, 5],
+    filename:    opts.filename || `MHC_QAC075_Room_Temperature_Monitoring_${d}_${sh.replace(/\s+/g, "_")}.pdf`,
+    image:       { type: "jpeg", quality: opts.quality || 0.92 },
+    html2canvas: { scale: opts.scale || 1.5, useCORS: true, logging: false },
+    jsPDF:       { unit: "mm", format: "a4", orientation: "landscape" },
+    pagebreak:   { mode: [] }
+  }).from(host);
+
+  try{
+    await worker.toContainer();
+    const ctr = worker.prop.container;
+    ctr.style.left = "0px";
+    ctr.style.right = "auto";
+    ctr.style.top = "0px";
+    ctr.style.margin = "0px";
+    ctr.style.padding = "0px";
+    ctr.style.width = REPORT_W + "px";
+    ctr.style.overflow = "visible";
+
+    const capW = REPORT_W;
+    const capH = Math.ceil(ctr.scrollHeight || ctr.getBoundingClientRect().height || 740);
+    worker.opt.html2canvas = {
+      scale: opts.scale || 1.5,
+      useCORS: true,
+      logging: false,
+      backgroundColor: "#ffffff",
+      x: 0,
+      y: 0,
+      scrollX: 0,
+      scrollY: 0,
+      width: capW,
+      height: capH,
+      windowWidth: capW,
+      windowHeight: capH
+    };
+
+    await worker.toCanvas();
+    const raw = worker.prop.canvas;
+    const ratio = worker.prop.pageSize.inner.ratio;
+    let targetW = raw.width;
+    let targetH = Math.floor(targetW * ratio);
+    if(raw.height > targetH){
+      targetW = Math.ceil(raw.height / ratio) + 2;
+      targetH = Math.floor(targetW * ratio);
+    }
+    const fit = document.createElement("canvas");
+    fit.width = targetW;
+    fit.height = targetH;
+    const fctx = fit.getContext("2d");
+    fctx.fillStyle = "#ffffff";
+    fctx.fillRect(0, 0, targetW, targetH);
+    const drawX = Math.max(0, Math.floor((targetW - raw.width) / 2));
+    const drawY = Math.max(0, Math.floor((targetH - raw.height) / 2));
+    fctx.drawImage(raw, drawX, drawY);
+    worker.prop.canvas = fit;
+
+    return await worker.toPdf().outputPdf("blob");
+  }finally{
+    host.innerHTML = "";
+  }
+}
+
 function downloadCurrentQACReport(){
   const el = $("qacReportDoc");
   if(!el || !el.innerHTML.trim()){
@@ -3038,17 +3122,15 @@ function downloadCurrentQACReport(){
   toast("Generating Official QAC075 PDF... Please wait.");
 
   if(window.html2pdf){
-    const opt = {
-      margin:       [4, 4, 4, 4],
-      filename:     `MHC_QAC075_Room_Temperature_Monitoring_${d}_${sh.replace(/\s+/g,'_')}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true, logging: false },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'landscape' },
-      pagebreak:    { mode: ['css', 'legacy'] }
-    };
-    html2pdf().set(opt).from(el).save().then(()=>{
+    const filename = `MHC_QAC075_Room_Temperature_Monitoring_${d}_${sh.replace(/\s+/g,'_')}.pdf`;
+    generateQAC075PdfBlob(d, sh, { scale: 2, quality: 0.95, filename }).then(blob => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       toast("Official QAC075 PDF downloaded successfully!");
-    }).catch(err=>{
+    }).catch(err => {
       console.warn("html2pdf failed, falling back to print:", err);
       toast("Opening print dialog for PDF export...");
       window.print();
@@ -3198,24 +3280,9 @@ async function exportMonthPDFZip(){
       const { d, sh } = jobs[i];
       updateZipProgress(i, jobs.length, `Generating ${d} • ${sh}...`);
 
-      const html = buildQAC075Html(d, sh, true);
-      const host = document.createElement("div");
-      host.style.width = "1160px";
-      host.style.background = "#ffffff";
-      host.innerHTML = html;
-
       const pdfName = `QAC075_${d}_${sh.replace(/\s+/g, "_")}.pdf`;
-      const opt = {
-        margin:      [4, 4, 4, 4],
-        filename:    pdfName,
-        image:       { type: 'jpeg', quality: 0.90 },
-        html2canvas: { scale: 1.5, useCORS: true, logging: false, windowWidth: 1160 },
-        jsPDF:       { unit: 'mm', format: 'a4', orientation: 'landscape' },
-        pagebreak:   { mode: ['css', 'legacy'] }
-      };
-      const pdfBlob = await html2pdf().set(opt).from(host).outputPdf('blob');
+      const pdfBlob = await generateQAC075PdfBlob(d, sh, { scale: 1.5, quality: 0.90, filename: pdfName });
       monthFolder.folder(d).file(pdfName, pdfBlob);
-      host.innerHTML = "";
 
       updateZipProgress(i + 1, jobs.length, `Generated ${d} • ${sh}`);
       await new Promise(r => setTimeout(r, 20));
