@@ -889,6 +889,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
     <button class="secondary tab-btn" id="tab-counter" onclick="showTab('counter')">⏱️ Counter Check</button>
     <button class="secondary tab-btn" id="tab-verify" onclick="showTab('verify')">🔍 Review</button>
     <button class="secondary tab-btn" id="tab-extremes" onclick="showTab('extremes')">🌡️ Highest &amp; Lowest</button>
+    <button class="secondary tab-btn" id="tab-signatories" onclick="showTab('signatories')">✍️ Signatories</button>
     <button class="secondary" onclick="downloadSheetPDF()">📄 Download Official PDF (QAC075)</button>
     <input type="month" id="exportMonth" title="Month to export" style="width:auto">
     <button class="secondary" onclick="exportMonthCSV()">📅 Export Month (CSV)</button>
@@ -941,7 +942,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
    </div>
 
    <div class="grid">
-    <div class="field"><label for="monitor">PERSON WHO MONITORS *</label><select id="monitor" required><option value="">Select personnel</option></select><input id="monitorOther" class="hidden" placeholder="Specify complete name (e.g. LASTNAME, FIRSTNAME)" style="margin-top:6px"></div>
+    <div class="field"><label for="monitor">PERSON WHO MONITORS *</label><select id="monitor" required><option value="">Select personnel</option></select><input id="monitorOther" class="hidden" placeholder="Specify complete name (e.g. LASTNAME, FIRSTNAME)" style="margin-top:6px"><small id="monSigHint" style="display:block;margin-top:4px;font-size:11px;color:#64748b;"></small></div>
     <div class="field"><label for="shift">SHIFT *</label><select id="shift" required><option value="">Select shift</option><option value="Day Shift">Day Shift (5:00 AM &ndash; 2:00 PM)</option><option value="Mid Shift">Mid Shift (1:00 PM &ndash; 10:00 PM)</option><option value="Night Shift">Night Shift (9:00 PM &ndash; 6:00 AM)</option></select></div>
     <div class="field"><label for="quickThermo">ITME CODE (APPLY TO ALL)</label><input id="quickThermo" placeholder="Type here to apply to all rooms below"></div>
     <div class="field">
@@ -1014,7 +1015,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
   <h3 id="counterFormTitle" style="margin-top:22px">New Counter Check</h3>
   <form id="counterForm">
    <div class="grid">
-    <div class="field"><label for="cChecker">COUNTER CHECKED BY *</label><input id="cChecker" list="cPeople" placeholder="Enter complete name" required><datalist id="cPeople"></datalist></div>
+    <div class="field"><label for="cChecker">COUNTER CHECKED BY *</label><input id="cChecker" list="cPeople" placeholder="Enter complete name" required><datalist id="cPeople"></datalist><small id="chkSigHint" style="display:block;margin-top:4px;font-size:11px;color:#64748b;"></small></div>
     <div class="field"><label for="cShift">SHIFT *</label><select id="cShift" required><option value="">Select shift</option><option value="Day Shift">Day Shift (5:00 AM – 2:00 PM)</option><option value="Mid Shift">Mid Shift (1:00 PM – 10:00 PM)</option><option value="Night Shift">Night Shift (9:00 PM – 6:00 AM)</option></select></div>
     <div class="field"><label for="cThermo">THERMOMETER ITME CODE *</label><input id="cThermo" placeholder="Enter ITME code" required></div>
     <div class="field"><label for="cCalib">CALIBRATION DATE *</label><input type="date" id="cCalib" required></div>
@@ -1163,6 +1164,47 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
   <div class="hl-grid-all" id="extremesRoomGrid"></div>
  </section>
 
+ <section id="signatories" class="panel hidden">
+  <h2>6. Registered Signatories (Auto-Paste Signature)</h2>
+  <div class="notice">
+    <b>Auto-Paste Signatures:</b> Monitors and Counter-Checkers can register their signature once below (draw on the pad or upload a signature image). Whenever they submit monitoring or counter-check entries, their registered signature automatically pastes onto the Monitoring Sheet, Counter Check Sheet, and QAC075 PDF reports across all devices.
+  </div>
+
+  <div class="grid" style="margin-top:14px">
+    <div class="field">
+      <label for="regSigSelect">PERSONNEL NAME *</label>
+      <select id="regSigSelect">
+        <option value="">Select personnel</option>
+      </select>
+      <input id="regSigOther" class="hidden" placeholder="Specify complete name (e.g. LASTNAME, FIRSTNAME)" style="margin-top:6px">
+    </div>
+    <div class="field">
+      <label for="regSigRole">ROLE *</label>
+      <select id="regSigRole">
+        <option value="Both">Both (Monitor &amp; Counter-Checker)</option>
+        <option value="Monitor">Monitor Only (PLI)</option>
+        <option value="Counter-Checker">Counter-Checker Only (OIC / PLI)</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="margin-top:14px;background:#f8fafc;border:1px solid #d2deea;border-radius:10px;padding:14px">
+    <label style="display:block;font-size:11.5px;font-weight:700;color:var(--navy);margin-bottom:6px">SIGNATURE PAD (DRAW BELOW OR UPLOAD IMAGE) *</label>
+    <canvas id="regSigPad" class="sigpad" style="max-width:420px;height:120px" aria-label="Register signature"></canvas>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px">
+      <label style="font-size:12px;font-weight:600;color:#334155">Or upload signature image:</label>
+      <input type="file" id="regSigFile" accept="image/*" style="max-width:260px;font-size:12px">
+    </div>
+    <div class="actions" style="margin-top:12px">
+      <button type="button" onclick="saveRegisteredSig()">💾 Save / Register Signature</button>
+      <button type="button" class="secondary" onclick="clearRegSigForm(false)">Clear Pad</button>
+    </div>
+  </div>
+
+  <h3 id="regSigCountTitle" style="margin:20px 0 10px;font-size:14px;color:var(--navy)">Registered Signatories (0)</h3>
+  <div id="registeredSigsList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px"></div>
+ </section>
+
  <footer>May Harvest Corporation • Hourly Room Temperature Monitoring System • Real-Time Cloud Sync</footer>
 </div>
 
@@ -1253,6 +1295,7 @@ let cdata=JSON.parse(localStorage.getItem("hourlyTempCounterChecks")||"[]");
 let sheetSigs=JSON.parse(localStorage.getItem("hourlyTempSheetSigs")||"{}");
 let counterSigs=JSON.parse(localStorage.getItem("hourlyTempCounterSheetSigs")||"{}");
 let weeklyVer=JSON.parse(localStorage.getItem("hourlyTempWeeklyVerifications")||"{}");
+let registeredSigs={};
 let roomThermos=JSON.parse(localStorage.getItem("mhc_room_thermos_v1")||"{}");
 let selectedVerify=null, selectedWeek=null;
 
@@ -1314,7 +1357,7 @@ function getFullPayload(){
 // --- helpers ---
 function fnv(str){ let h=0x811c9dc5; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193); } return (h>>>0).toString(36)+":"+str.length; }
 const recKey = r => String(r.id || `${r.date}_${r.time}_${r.area}`);
-const DOC_MAPS = { sheetSig: () => sheetSigs, counterSig: () => counterSigs, weekly: () => weeklyVer };
+const DOC_MAPS = { sheetSig: () => sheetSigs, counterSig: () => counterSigs, weekly: () => weeklyVer, signatory: () => registeredSigs };
 
 // All local documents as Map("kind|key" -> {kind,key,data})
 function localDocs(){
@@ -1350,7 +1393,7 @@ let persistTimer = null;
 function persistLocal(){
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, syncedHash, lastSync, loadedSince })
+    idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, syncedHash, lastSync, loadedSince })
       .catch(e => console.warn("[MHC] IndexedDB save failed:", e));
   }, 800);
 }
@@ -1434,7 +1477,7 @@ function applyRemoteRows(rows){
 }
 
 function rerenderAll(){
-  render(); renderSheet(); renderCounterSheet(); renderWeeks(); refreshLocks();
+  refreshPersonnelOptions(); render(); renderSheet(); renderCounterSheet(); renderWeeks(); refreshLocks(); renderRegisteredSigs(); updateFormSigHints();
 }
 
 function updateHistoryBtn(){
@@ -1484,6 +1527,12 @@ async function pullServerData(overlap){
       if(total > 0) setSyncBadge("syncing", `Downloading records... (${total})`);
     }
     if(isInitial){
+      const { data: sigRows, error: sigErr } = await supabaseClient.from(DOC_TABLE)
+        .select("kind,key,data,deleted,updated_at")
+        .eq("kind", "signatory")
+        .eq("deleted", false)
+        .limit(1000);
+      if(!sigErr && sigRows && applyRemoteRows(sigRows)) changed = true;
       if(!loadedSince || initialCutoff < loadedSince) loadedSince = initialCutoff;
       if(!lastSync) lastSync = new Date().toISOString();
     }
@@ -1560,6 +1609,7 @@ async function bootSync(){
     const st = await idbGet("state");
     if(st && st.v === 2){
       data = st.data||[]; cdata = st.cdata||[]; sheetSigs = st.sheetSigs||{}; counterSigs = st.counterSigs||{}; weeklyVer = st.weeklyVer||{};
+      registeredSigs = st.registeredSigs||{};
       syncedHash = st.syncedHash||{}; lastSync = st.lastSync||"";
       loadedSince = st.loadedSince || (st.lastSync ? FULL_HISTORY_ISO : "");
       updateHistoryBtn();
@@ -1602,14 +1652,278 @@ async function resetAllRecords(){
   await ensureHistoryLoaded("ALL");
   data=[]; cdata=[]; sheetSigs={}; counterSigs={}; weeklyVer={};
   await pushSync();
-  await idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, syncedHash, lastSync, loadedSince }).catch(()=>{});
+  await idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, syncedHash, lastSync, loadedSince }).catch(()=>{});
   alert("All saved records have been reset. The system will now reload.");
   location.reload();
 }
 
+// ===== Registered Signatories & Auto-Paste Signature =====
+function normSigKey(name){
+  return String(name || "").trim().toUpperCase().replace(/\s+/g, " ");
+}
+
+function getRegisteredSig(name, role){
+  const k = normSigKey(name);
+  if(!k) return "";
+  const entry = registeredSigs[k];
+  if(!entry || !entry.sig) return "";
+  if(!role || !entry.role || entry.role === "Both") return entry.sig;
+  return entry.role === role ? entry.sig : "";
+}
+
+function autoPasteMonitorSig(rec){
+  if(!rec || !rec.monitor) return false;
+  const sig = getRegisteredSig(rec.monitor, "Monitor");
+  if(!sig) return false;
+  const key = sd(rec) + "|" + rec.shift;
+  const list = sheetSigs[key] || [];
+  const monKey = normSigKey(rec.monitor);
+  if(!list.some(g => normSigKey(g.name) === monKey)){
+    list.push({ name: rec.monitor, sig, auto: true });
+    sheetSigs[key] = list;
+  }
+  return true;
+}
+
+function autoPasteCounterSig(rec){
+  if(!rec || !rec.checker) return false;
+  const sig = getRegisteredSig(rec.checker, "Counter-Checker");
+  if(!sig) return false;
+  if(!rec.signature) rec.signature = sig;
+  const list = counterSigs[rec.date] || [];
+  const chkKey = normSigKey(rec.checker);
+  if(!list.some(g => normSigKey(g.name) === chkKey)){
+    list.push({ name: rec.checker, sig, auto: true });
+    counterSigs[rec.date] = list;
+  }
+  return true;
+}
+
+function allKnownPersonnel(){
+  const seen = new Map();
+  personnel.forEach(p => {
+    const k = normSigKey(p);
+    if(k && !seen.has(k)) seen.set(k, p);
+  });
+  Object.keys(registeredSigs).sort().forEach(k => {
+    const entry = registeredSigs[k];
+    const nk = normSigKey((entry && entry.name) || k);
+    if(nk && !seen.has(nk)) seen.set(nk, (entry && entry.name) || k);
+  });
+  return Array.from(seen.values());
+}
+
+function refreshPersonnelOptions(){
+  const list = allKnownPersonnel();
+  const monSel = $("monitor");
+  if(monSel){
+    const cur = monSel.value;
+    monSel.innerHTML = '<option value="">Select personnel</option>';
+    list.forEach(p => monSel.add(new Option(p, p)));
+    monSel.add(new Option("Others (specify)", "Others"));
+    if(cur && Array.from(monSel.options).some(o => o.value === cur)) monSel.value = cur;
+  }
+  const dl = $("cPeople");
+  if(dl){
+    dl.innerHTML = "";
+    list.forEach(p => dl.appendChild(new Option(p, p)));
+  }
+  const regSel = $("regSigSelect");
+  if(regSel){
+    const cur = regSel.value;
+    regSel.innerHTML = '<option value="">Select personnel</option>';
+    list.forEach(p => regSel.add(new Option(p, p)));
+    regSel.add(new Option("Others (specify)", "Others"));
+    if(cur && Array.from(regSel.options).some(o => o.value === cur)) regSel.value = cur;
+  }
+}
+
+function updateFormSigHints(){
+  const monEl = $("monSigHint");
+  if(monEl && $("monitor")){
+    let mon = $("monitor").value;
+    if(mon === "Others") mon = $("monitorOther") ? $("monitorOther").value.trim().toUpperCase() : "";
+    if(!mon){
+      monEl.innerHTML = "";
+    } else if(getRegisteredSig(mon, "Monitor")){
+      monEl.innerHTML = '<span style="color:#15803d;font-weight:700">🟢 Auto-signature registered — will paste automatically</span>';
+    } else {
+      monEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="showTab(\'signatories\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
+    }
+  }
+  const chkEl = $("chkSigHint");
+  if(chkEl && $("cChecker")){
+    const chk = $("cChecker").value.trim();
+    if(!chk){
+      chkEl.innerHTML = "";
+    } else if(getRegisteredSig(chk, "Counter-Checker")){
+      chkEl.innerHTML = '<span style="color:#15803d;font-weight:700">🟢 Auto-signature registered — will paste automatically</span>';
+    } else {
+      chkEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="showTab(\'signatories\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
+    }
+  }
+}
+
+function initRegSigUI(){
+  const sel = $("regSigSelect");
+  const oth = $("regSigOther");
+  if(sel && !sel.dataset.wired){
+    sel.dataset.wired = "1";
+    sel.addEventListener("change", function(){
+      const isOther = this.value === "Others";
+      if(oth){
+        oth.classList.toggle("hidden", !isOther);
+        if(isOther) oth.focus();
+        else oth.value = "";
+      }
+      const existing = !isOther && registeredSigs[normSigKey(this.value)];
+      if(existing && $("regSigRole") && existing.role) $("regSigRole").value = existing.role;
+    });
+  }
+  const fileInp = $("regSigFile");
+  if(fileInp && !fileInp.dataset.wired){
+    fileInp.dataset.wired = "1";
+    fileInp.addEventListener("change", function(){
+      const file = this.files && this.files[0];
+      if(!file) return;
+      const pad = $("regSigPad");
+      if(!pad) return;
+      initPad(pad);
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        const img = new Image();
+        img.onload = function(){
+          clearPad(pad);
+          const w = pad.clientWidth || 420;
+          const h = pad.clientHeight || 120;
+          const ctx = pad.getContext("2d");
+          const scale = Math.min((w - 16) / (img.width || 1), (h - 12) / (img.height || 1));
+          const dw = Math.max(1, img.width * scale);
+          const dh = Math.max(1, img.height * scale);
+          const dx = (w - dw) / 2;
+          const dy = (h - dh) / 2;
+          ctx.drawImage(img, dx, dy, dw, dh);
+          pad.dataset.has = "1";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+}
+
+function clearRegSigForm(resetName){
+  const pad = $("regSigPad");
+  if(pad && pad.dataset.init) clearPad(pad);
+  const fileInp = $("regSigFile");
+  if(fileInp) fileInp.value = "";
+  if(resetName){
+    if($("regSigSelect")) $("regSigSelect").value = "";
+    if($("regSigOther")){ $("regSigOther").value = ""; $("regSigOther").classList.add("hidden"); }
+    if($("regSigRole")) $("regSigRole").value = "Both";
+  }
+}
+
+function saveRegisteredSig(){
+  const sel = $("regSigSelect");
+  const oth = $("regSigOther");
+  let rawName = sel ? sel.value : "";
+  if(rawName === "Others") rawName = oth ? oth.value.trim() : "";
+  const cleanName = String(rawName || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if(!cleanName){
+    alert("Please select or enter the personnel name.");
+    if(sel && sel.value === "Others" && oth) oth.focus();
+    else if(sel) sel.focus();
+    return;
+  }
+  const pad = $("regSigPad");
+  if(!pad || pad.dataset.has !== "1"){
+    alert("Please draw a signature in the box or upload a signature image first.");
+    return;
+  }
+  const role = ($("regSigRole") && $("regSigRole").value) || "Both";
+  const key = normSigKey(cleanName);
+  registeredSigs[key] = {
+    name: cleanName,
+    role: role,
+    sig: compactSig(pad),
+    updatedAt: new Date().toISOString()
+  };
+  clearRegSigForm(true);
+  persistLocal();
+  triggerServerSync();
+  rerenderAll();
+  toast(`Registered signature for ${cleanName}!`);
+}
+
+function editRegisteredSig(key){
+  const entry = registeredSigs[key];
+  if(!entry) return;
+  showTab("signatories");
+  refreshPersonnelOptions();
+  const sel = $("regSigSelect");
+  const oth = $("regSigOther");
+  if(sel){
+    if(Array.from(sel.options).some(o => normSigKey(o.value) === key)){
+      sel.value = Array.from(sel.options).find(o => normSigKey(o.value) === key).value;
+      if(oth){ oth.value = ""; oth.classList.add("hidden"); }
+    } else {
+      sel.value = "Others";
+      if(oth){ oth.classList.remove("hidden"); oth.value = entry.name; }
+    }
+  }
+  if($("regSigRole") && entry.role) $("regSigRole").value = entry.role;
+  clearRegSigForm(false);
+  const pad = $("regSigPad");
+  if(pad){ initPad(pad); pad.scrollIntoView({ behavior: "smooth", block: "center" }); }
+}
+
+function deleteRegisteredSig(key){
+  const entry = registeredSigs[key];
+  const label = (entry && entry.name) || key;
+  if(!confirm(`Remove registered signature for ${label}?`)) return;
+  delete registeredSigs[key];
+  persistLocal();
+  triggerServerSync();
+  rerenderAll();
+  toast(`Removed registered signature for ${label}.`);
+}
+
+function renderRegisteredSigs(){
+  const box = $("registeredSigsList");
+  const title = $("regSigCountTitle");
+  if(!box) return;
+  const keys = Object.keys(registeredSigs).sort();
+  if(title) title.textContent = `Registered Signatories (${keys.length})`;
+  if(!keys.length){
+    box.innerHTML = '<div style="grid-column:1/-1;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;color:#64748b;font-size:13px;">No registered signatories yet. Register a Monitor or Counter-Checker above to enable automatic signature pasting.</div>';
+    return;
+  }
+  box.innerHTML = keys.map(k => {
+    const entry = registeredSigs[k] || {};
+    const name = entry.name || k;
+    const role = entry.role || "Both";
+    const safeKey = esc(k).replace(/'/g, "\\'");
+    const roleColor = role === "Monitor" ? "#0369a1" : (role === "Counter-Checker" ? "#7c3aed" : "#047857");
+    const roleBg = role === "Monitor" ? "#e0f2fe" : (role === "Counter-Checker" ? "#ede9fe" : "#d1fae5");
+    return `<div style="background:#ffffff;border:1px solid #d2deea;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 4px rgba(14,41,64,0.05)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+        <b style="font-size:12.5px;color:var(--navy);line-height:1.25">${esc(name)}</b>
+        <span style="background:${roleBg};color:${roleColor};font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap">${esc(role)}</span>
+      </div>
+      <div style="background:#f8fafc;border:1px dashed #cbd5e1;border-radius:6px;height:68px;display:flex;align-items:center;justify-content:center;padding:4px">
+        ${entry.sig ? `<img src="${entry.sig}" alt="Registered signature for ${esc(name)}" style="max-height:58px;max-width:100%;object-fit:contain">` : '<span style="color:#94a3b8;font-size:11px">No image</span>'}
+      </div>
+      <div style="display:flex;gap:6px;justify-content:flex-end">
+        <button type="button" class="secondary" onclick="editRegisteredSig('${safeKey}')" style="padding:5px 10px;font-size:11.5px">Re-sign</button>
+        <button type="button" class="secondary" onclick="deleteRegisteredSig('${safeKey}')" style="padding:5px 10px;font-size:11.5px;color:#b91c1c;border-color:#fecaca">Remove</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
 // Populate UI dropdowns
-personnel.forEach(p=>$("monitor").add(new Option(p,p)));
-$("monitor").add(new Option("Others (specify)", "Others"));
+refreshPersonnelOptions();
 $("monitor").addEventListener("change", function(){
   const isOther = this.value === "Others";
   const otherInput = $("monitorOther");
@@ -1618,7 +1932,13 @@ $("monitor").addEventListener("change", function(){
     if(isOther) otherInput.focus();
     else otherInput.value = "";
   }
+  updateFormSigHints();
 });
+if($("monitorOther")) $("monitorOther").addEventListener("input", updateFormSigHints);
+if($("cChecker")){
+  $("cChecker").addEventListener("input", updateFormSigHints);
+  $("cChecker").addEventListener("change", updateFormSigHints);
+}
 areas.forEach(a=>{$("filterArea").add(new Option(a[0],a[0]));});
 
 function currentStamp(){
@@ -2064,6 +2384,7 @@ function saveSingleRoom(i){
     data.push(rec);
     toast(`Saved ${a[0]}: ${rec.temp}${s.isNA?"":"°C"}`);
   }
+  autoPasteMonitorSig(rec);
   save();
   refreshLocks();
   focusSheet(rec);
@@ -2155,6 +2476,7 @@ $("entryForm").addEventListener("submit",e=>{
   created.push(rec);
  });
 
+ if(created.length) autoPasteMonitorSig(created[0]);
  save();
  refreshLocks();
  toast(`Saved ${created.length} room(s) successfully!`);
@@ -2163,7 +2485,7 @@ $("entryForm").addEventListener("submit",e=>{
 });
 
 function showTab(tab){
- const tabs=["entry","records","counter","verify","extremes"];
+ const tabs=["entry","records","counter","verify","extremes","signatories"];
  tabs.forEach(id=>{
    const el=$(id);
    if(el) el.classList.toggle("hidden",id!==tab);
@@ -2189,6 +2511,7 @@ function showTab(tab){
  }
  else if(tab==="verify"){renderWeeks()}
  else if(tab==="extremes"){updateTemperatureExtremes()}
+ else if(tab==="signatories"){initPad($("regSigPad"));renderRegisteredSigs();}
 }
 
 let currentExtPeriod = 'today';
@@ -2441,13 +2764,23 @@ async function exportMonthCSV(){
 const COUNTER_TOL=1.0;
 function ocSig(c){
  if(c.signature)return c.signature;
- let g=(counterSigs[c.date]||[]).find(x=>x.name.trim().toLowerCase()===String(c.checker).trim().toLowerCase());
- return g?g.sig:"";
+ let g=(counterSigs[c.date]||[]).find(x=>normSigKey(x.name)===normSigKey(c.checker));
+ if(g&&g.sig)return g.sig;
+ return getRegisteredSig(c.checker,"Counter-Checker");
 }
 function renderCounterSigs(){
  let d=$("cSheetDate").value;if(!d){$("counterSigs").innerHTML="";return}
  let sigs=counterSigs[d]||[];
- $("counterSigs").innerHTML=sigs.map((g,i)=>`<div>${g.sig?`<img src="${g.sig}" alt="signature">`:'<div class="blank"></div>'}<p><b>OIC/PLI:</b> ${esc(g.name)}</p><button class="secondary rm noprint" onclick="removeCounterSig('${d}',${i})">Remove</button></div>`).join("");
+ let seenChk=new Set(sigs.map(g=>normSigKey(g.name)));
+ let autoSigs=[];
+ [...new Set(cdata.filter(r=>r.date===d).map(r=>r.checker.trim()))].forEach(chk=>{
+  let k=normSigKey(chk);
+  if(k && !seenChk.has(k)){
+   let rs=getRegisteredSig(chk,"Counter-Checker");
+   if(rs){ seenChk.add(k); autoSigs.push({name:chk,sig:rs}); }
+  }
+ });
+ $("counterSigs").innerHTML=sigs.map((g,i)=>`<div>${g.sig?`<img src="${g.sig}" alt="signature">`:'<div class="blank"></div>'}<p><b>OIC/PLI:</b> ${esc(g.name)}${g.auto?' <small style="color:#15803d">(Auto)</small>':""}</p><button class="secondary rm noprint" onclick="removeCounterSig('${d}',${i})">Remove</button></div>`).join("")+autoSigs.map(g=>`<div><img src="${g.sig}" alt="signature"><p><b>OIC/PLI:</b> ${esc(g.name)} <small style="color:#15803d">(Auto)</small></p></div>`).join("");
  let names=[...new Set(cdata.filter(r=>r.date===d).map(r=>r.checker.trim()))].sort(),cur=$("cSigName").value;
  $("cSigName").innerHTML=names.length?names.map(n=>`<option>${esc(n)}</option>`).join(""):'<option value="">No counter checks on this date</option>';if(names.includes(cur))$("cSigName").value=cur;
  $("cSigTitle").textContent="Sign Counter Checking Checklist — "+fmtD(d);initPad($("cSheetSigPad"));
@@ -2471,7 +2804,6 @@ function removeCounterSig(d,i){
  triggerServerSync();
 }
 $("tolText").textContent="±"+COUNTER_TOL.toFixed(1)+"°C";
-personnel.forEach(p=>$("cPeople").appendChild(new Option(p,p)));
 
 const latestMon=area=>data.filter(r=>r.area===area).sort(sortByDateTimeDesc)[0];
 const crl={state:[]};
@@ -2638,6 +2970,7 @@ $("counterForm").addEventListener("submit",e=>{
   cdata.push(rec);
   created.push(rec);
  });
+ created.forEach(autoPasteCounterSig);
  saveC();
  alert(`Saved ${created.length} counter check record(s)! Synced to cloud storage.`);
  resetCRooms();
@@ -2694,7 +3027,16 @@ function renderSheet(){
  }).join("")}</tr>`).join("");
  $("sheetTable").innerHTML=head+`<tbody>${body}</tbody>`;
  let key=d+"|"+sh,sigs=sheetSigs[key]||[];
- $("sheetSigs").innerHTML=sigs.map((g,i)=>`<div>${g.sig?`<img src="${g.sig}" alt="signature">`:'<div class="blank"></div>'}<p><b>Monitored By:</b> ${esc(g.name)}</p><button class="secondary rm noprint" onclick="removeSheetSig('${key}',${i})">Remove</button></div>`).join("")+(()=>{let ids=new Set(recs.map(r=>String(r.id))),seen={},out=[];cdata.slice().sort((a,b)=>b.id-a.id).forEach(c=>{if(!ocSig(c))return;if(!((c.shift===sh&&sd(c)===d)||ids.has(String(c.linkedId))))return;let k=String(c.checker).trim().toLowerCase();if(seen[k])return;seen[k]=1;out.push(c)});return out.map(c=>`<div class="ocsig"><img src="${ocSig(c)}" alt="OIC/PLI signature"><p><b>OIC/PLI:</b> ${esc(c.checker)}</p></div>`).join("")})();
+ let seenMon=new Set(sigs.map(g=>normSigKey(g.name)));
+ let autoMonSigs=[];
+ [...new Set(recs.map(r=>r.monitor))].forEach(mon=>{
+  let mk=normSigKey(mon);
+  if(mk && !seenMon.has(mk)){
+   let rs=getRegisteredSig(mon,"Monitor");
+   if(rs){ seenMon.add(mk); autoMonSigs.push({name:mon,sig:rs}); }
+  }
+ });
+ $("sheetSigs").innerHTML=sigs.map((g,i)=>`<div>${g.sig?`<img src="${g.sig}" alt="signature">`:'<div class="blank"></div>'}<p><b>Monitored By:</b> ${esc(g.name)}${g.auto?' <small style="color:#15803d">(Auto)</small>':""}</p><button class="secondary rm noprint" onclick="removeSheetSig('${key}',${i})">Remove</button></div>`).join("")+autoMonSigs.map(g=>`<div><img src="${g.sig}" alt="signature"><p><b>Monitored By:</b> ${esc(g.name)} <small style="color:#15803d">(Auto)</small></p></div>`).join("")+(()=>{let ids=new Set(recs.map(r=>String(r.id))),seen={},out=[];cdata.slice().sort((a,b)=>b.id-a.id).forEach(c=>{if(!ocSig(c))return;if(!((c.shift===sh&&sd(c)===d)||ids.has(String(c.linkedId))))return;let k=String(c.checker).trim().toLowerCase();if(seen[k])return;seen[k]=1;out.push(c)});return out.map(c=>`<div class="ocsig"><img src="${ocSig(c)}" alt="OIC/PLI signature"><p><b>OIC/PLI:</b> ${esc(c.checker)}</p></div>`).join("")})();
  let mons=[...new Set(recs.map(r=>r.monitor))].sort(),cur=$("sigName").value;
  $("sigName").innerHTML=mons.length?names=mons.map(n=>`<option>${esc(n)}</option>`).join(""):'<option value="">No monitoring records on this shift / date</option>';if(mons.includes(cur))$("sigName").value=cur;
  $("sigTitle").textContent="Sign Monitoring Sheet — "+sh+" • "+fmtD(d);initSheetPad();
@@ -2774,12 +3116,15 @@ function buildQAC075Html(d, sh, hideActions){
 
   // Signatures
   const sSigs = sheetSigs[d + "|" + sh] || [];
-  const pliName = (sSigs[0] && sSigs[0].name) || (recs[0] && recs[0].monitor) || "FIGUEROA, GRACE";
-  const pliSig = (sSigs[0] && sSigs[0].sig) || (recs.find(r => r.signature) && recs.find(r => r.signature).signature) || "";
+  const actualPli = (sSigs[0] && sSigs[0].name) || (recs[0] && recs[0].monitor) || "";
+  const pliName = actualPli || "FIGUEROA, GRACE";
+  const pliSig = (sSigs[0] && sSigs[0].sig) || (recs.find(r => r.signature) && recs.find(r => r.signature).signature) || (actualPli ? getRegisteredSig(actualPli, "Monitor") : "") || "";
 
   const cSigs = counterSigs[d] || counterSigs[d + "|" + sh] || [];
-  const chkName = (cSigs[0] && cSigs[0].name) || (cRecs[0] && cRecs[0].checker) || "VIGO, ALICIA";
-  const chkSig = (cSigs[0] && cSigs[0].sig) || "";
+  const actualChk = (cSigs[0] && cSigs[0].name) || (cRecs[0] && cRecs[0].checker) || "";
+  const chkName = actualChk || "VIGO, ALICIA";
+  const firstCcSigRec = cRecs.find(c => ocSig(c));
+  const chkSig = (cSigs[0] && cSigs[0].sig) || (firstCcSigRec ? ocSig(firstCcSigRec) : "") || (actualChk ? getRegisteredSig(actualChk, "Counter-Checker") : "") || "";
 
   const weekDone = (weeklyVer[wkStart(d)] || []).slice(-1)[0];
   const revName = (weekDone && weekDone.verifier) || "Quality Assurance Supervisor";
@@ -3618,6 +3963,10 @@ const monShift = $("shift");
 if(monShift && !monShift.value) monShift.value = getCurrentShift();
 
 // Initial pull from cloud storage
+initRegSigUI();
+refreshPersonnelOptions();
+renderRegisteredSigs();
+updateFormSigHints();
 render();
 bootSync();
 </script>
