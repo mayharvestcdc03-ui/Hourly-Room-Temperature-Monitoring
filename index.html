@@ -1015,7 +1015,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
   <h3 id="counterFormTitle" style="margin-top:22px">New Counter Check</h3>
   <form id="counterForm">
    <div class="grid">
-    <div class="field"><label for="cChecker">COUNTER CHECKED BY *</label><input id="cChecker" list="cPeople" placeholder="Enter complete name" required><datalist id="cPeople"></datalist><small id="chkSigHint" style="display:block;margin-top:4px;font-size:11px;color:#64748b;"></small></div>
+    <div class="field"><label for="cChecker">COUNTER CHECKED BY *</label><select id="cChecker" required><option value="">Select personnel</option></select><input id="cCheckerOther" class="hidden" placeholder="Specify complete name (e.g. LASTNAME, FIRSTNAME)" style="margin-top:6px"><small id="chkSigHint" style="display:block;margin-top:4px;font-size:11px;color:#64748b;"></small></div>
     <div class="field"><label for="cShift">SHIFT *</label><select id="cShift" required><option value="">Select shift</option><option value="Day Shift">Day Shift (5:00 AM – 2:00 PM)</option><option value="Mid Shift">Mid Shift (1:00 PM – 10:00 PM)</option><option value="Night Shift">Night Shift (9:00 PM – 6:00 AM)</option></select></div>
     <div class="field"><label for="cThermo">THERMOMETER ITME CODE *</label><input id="cThermo" placeholder="Enter ITME code" required></div>
     <div class="field"><label for="cCalib">CALIBRATION DATE *</label><input type="date" id="cCalib" required></div>
@@ -1042,7 +1042,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
    <div class="signctl">
     <h3 id="cSigTitle" style="margin-top:18px">Sign Counter Checking Checklist</h3>
     <div class="legend">Sign only once, after you have finished all your counter checks for this date.</div>
-    <div class="grid"><div class="field"><label for="cSigName">OIC/PLI (COUNTER CHECKED BY) *</label><select id="cSigName"></select></div></div>
+    <div class="grid"><div class="field"><label for="cSigName">OIC/PLI (COUNTER CHECKED BY) *</label><select id="cSigName"></select><input id="cSigNameOther" class="hidden" placeholder="Specify complete name (e.g. LASTNAME, FIRSTNAME)" style="margin-top:6px"></div></div>
     <canvas id="cSheetSigPad" class="sigpad" aria-label="OIC/PLI signature"></canvas>
     <div class="actions"><button type="button" onclick="saveCounterSig()">Sign &amp; Save</button><button type="button" class="secondary" onclick="clearPad($('cSheetSigPad'))">Clear Signature</button></div>
    </div>
@@ -1723,10 +1723,13 @@ function refreshPersonnelOptions(){
     monSel.add(new Option("Others (specify)", "Others"));
     if(cur && Array.from(monSel.options).some(o => o.value === cur)) monSel.value = cur;
   }
-  const dl = $("cPeople");
-  if(dl){
-    dl.innerHTML = "";
-    list.forEach(p => dl.appendChild(new Option(p, p)));
+  const chkSel = $("cChecker");
+  if(chkSel){
+    const cur = chkSel.value;
+    chkSel.innerHTML = '<option value="">Select personnel</option>';
+    list.forEach(p => chkSel.add(new Option(p, p)));
+    chkSel.add(new Option("Others (specify)", "Others"));
+    if(cur && Array.from(chkSel.options).some(o => o.value === cur)) chkSel.value = cur;
   }
   const regSel = $("regSigSelect");
   if(regSel){
@@ -1753,7 +1756,8 @@ function updateFormSigHints(){
   }
   const chkEl = $("chkSigHint");
   if(chkEl && $("cChecker")){
-    const chk = $("cChecker").value.trim();
+    let chk = $("cChecker").value;
+    if(chk === "Others") chk = $("cCheckerOther") ? $("cCheckerOther").value.trim().toUpperCase() : "";
     if(!chk){
       chkEl.innerHTML = "";
     } else if(getRegisteredSig(chk, "Counter-Checker")){
@@ -1936,8 +1940,29 @@ $("monitor").addEventListener("change", function(){
 });
 if($("monitorOther")) $("monitorOther").addEventListener("input", updateFormSigHints);
 if($("cChecker")){
-  $("cChecker").addEventListener("input", updateFormSigHints);
-  $("cChecker").addEventListener("change", updateFormSigHints);
+  $("cChecker").addEventListener("change", function(){
+    const isOther = this.value === "Others";
+    const otherInput = $("cCheckerOther");
+    if(otherInput){
+      otherInput.classList.toggle("hidden", !isOther);
+      otherInput.required = isOther;
+      if(isOther) otherInput.focus();
+      else otherInput.value = "";
+    }
+    updateFormSigHints();
+  });
+}
+if($("cCheckerOther")) $("cCheckerOther").addEventListener("input", updateFormSigHints);
+if($("cSigName")){
+  $("cSigName").addEventListener("change", function(){
+    const isOther = this.value === "Others";
+    const otherInput = $("cSigNameOther");
+    if(otherInput){
+      otherInput.classList.toggle("hidden", !isOther);
+      if(isOther) otherInput.focus();
+      else otherInput.value = "";
+    }
+  });
 }
 areas.forEach(a=>{$("filterArea").add(new Option(a[0],a[0]));});
 
@@ -2782,14 +2807,30 @@ function renderCounterSigs(){
  });
  $("counterSigs").innerHTML=sigs.map((g,i)=>`<div>${g.sig?`<img src="${g.sig}" alt="signature">`:'<div class="blank"></div>'}<p><b>OIC/PLI:</b> ${esc(g.name)}${g.auto?' <small style="color:#15803d">(Auto)</small>':""}</p><button class="secondary rm noprint" onclick="removeCounterSig('${d}',${i})">Remove</button></div>`).join("")+autoSigs.map(g=>`<div><img src="${g.sig}" alt="signature"><p><b>OIC/PLI:</b> ${esc(g.name)} <small style="color:#15803d">(Auto)</small></p></div>`).join("");
  let names=[...new Set(cdata.filter(r=>r.date===d).map(r=>r.checker.trim()))].sort(),cur=$("cSigName").value;
- $("cSigName").innerHTML=names.length?names.map(n=>`<option>${esc(n)}</option>`).join(""):'<option value="">No counter checks on this date</option>';if(names.includes(cur))$("cSigName").value=cur;
+ const opts=names.length?names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(""):'<option value="">No counter checks on this date</option>';
+ $("cSigName").innerHTML=opts+'<option value="Others">Others (specify)</option>';
+ if(names.includes(cur)||cur==="Others")$("cSigName").value=cur;
+ const sigOther=$("cSigNameOther");
+ if(sigOther && $("cSigName").value!=="Others"){
+  sigOther.value="";
+  sigOther.classList.add("hidden");
+ }
  $("cSigTitle").textContent="Sign Counter Checking Checklist — "+fmtD(d);initPad($("cSheetSigPad"));
 }
 function saveCounterSig(){
- let d=$("cSheetDate").value,name=$("cSigName").value,c=$("cSheetSigPad");
+ let d=$("cSheetDate").value,selVal=$("cSigName").value,name=selVal,c=$("cSheetSigPad");
+ if(selVal==="Others"){
+  name=$("cSigNameOther")?$("cSigNameOther").value.trim().toUpperCase():"";
+  if(!name){
+   alert("Please enter the counter checker's complete name.");
+   if($("cSigNameOther")) $("cSigNameOther").focus();
+   return;
+  }
+ }
  if(!name){alert("There are no counter checks on this date yet, so there is nobody to sign.");return}
  if(c.dataset.has!=="1"){alert("Please sign in the signature box first.");return}
- let list=(counterSigs[d]||[]).filter(g=>g.name!==name);list.push({name,sig:compactSig(c)});counterSigs[d]=list;
+ let list=(counterSigs[d]||[]).filter(g=>normSigKey(g.name)!==normSigKey(name));list.push({name,sig:compactSig(c)});counterSigs[d]=list;
+ if(selVal==="Others"&&$("cSigNameOther")) $("cSigNameOther").value="";
  persistLocal();
  clearPad(c);
  render();
@@ -2923,6 +2964,13 @@ function resetCRooms(){
   $("crri"+i).value="";
   paintCRow(i);
  });
+ const co=$("cCheckerOther");
+ if(co && (!$("cChecker") || $("cChecker").value!=="Others")){
+  co.value="";
+  co.classList.add("hidden");
+  co.required=false;
+ }
+ updateFormSigHints();
  updateCSummary();
 }
 $("counterForm").addEventListener("submit",e=>{
@@ -2930,7 +2978,17 @@ $("counterForm").addEventListener("submit",e=>{
  const filled=[];
  areas.forEach((a,i)=>{if(crl.state[i])filled.push(i)});
  if(!filled.length){alert("Please enter a counter check reading for at least one room.");return}
- const chk=$("cChecker").value.trim(), sh=$("cShift").value, th=$("cThermo").value.trim(), cal=$("cCalib").value;
+ let chk=$("cChecker").value;
+ if(chk==="Others"){
+  chk=$("cCheckerOther")?$("cCheckerOther").value.trim().toUpperCase():"";
+ }
+ if(!chk){
+  alert("Please select or specify COUNTER CHECKED BY.");
+  if($("cChecker").value==="Others"&&$("cCheckerOther"))$("cCheckerOther").focus();
+  else $("cChecker").focus();
+  return;
+ }
+ const sh=$("cShift").value, th=$("cThermo").value.trim(), cal=$("cCalib").value;
  for(const i of filled){
   const s=crl.state[i];
   if(s.lm&&s.lm.monitor.trim().toLowerCase()===chk.toLowerCase()){
