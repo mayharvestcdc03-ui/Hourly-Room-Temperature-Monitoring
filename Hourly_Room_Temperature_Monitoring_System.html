@@ -1105,7 +1105,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
    <div id="weekForm">
      <h4 style="margin:12px 0 8px;color:var(--navy);font-size:13px;border-top:1px dashed #cbd5e1;padding-top:10px">Sign &amp; Complete Review</h4>
      <div class="grid">
-      <div class="field"><label for="verifier">REVIEWED BY (QUALITY PERSONNEL) *</label><select id="verifier"></select><input id="verifierOther" class="hidden" placeholder="Specify complete name"></div>
+      <div class="field"><label for="verifier">REVIEWED BY (QUALITY PERSONNEL) *</label><select id="verifier"></select><input id="verifierOther" class="hidden" placeholder="Specify complete name"><small id="verSigHint" style="display:block;margin-top:4px;font-size:11px;color:#475569"></small></div>
       <div class="field"><label for="verifyDate">DATE / TIME REVIEWED *</label><input id="verifyDate" type="datetime-local"></div>
       <div class="field"><label for="decision">REVIEW DECISION *</label><select id="decision"><option value="Reviewed">Reviewed (Approve week)</option><option value="Rejected">Rejected (Return with remarks)</option></select></div>
       <div class="field"><label for="verifyRemarks">REVIEW REMARKS *</label><input id="verifyRemarks" placeholder="Record review findings or remarks"></div>
@@ -1129,6 +1129,13 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
 
      <div style="margin-top:12px">
        <label style="font-size:11px;font-weight:700;color:var(--navy)">QUALITY PERSONNEL SIGNATURE *</label>
+       <div id="verAutoSigPreview" class="hidden" style="margin:6px 0 8px;padding:8px 12px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+         <img id="verAutoSigImg" alt="Registered Verifier Signature" style="height:46px;max-width:170px;object-fit:contain;background:#fff;border:1px solid #bbf7d0;border-radius:6px;padding:2px 6px">
+         <div style="font-size:12px;color:#166534;line-height:1.35">
+           <b>✓ Registered Signature Auto-Pasted</b><br>
+           <span style="color:#15803d;font-size:11px">Awtomatikong gagamitin ito pag-submit (pwede pa ring pumirma sa box sa ibaba kung gustong palitan).</span>
+         </div>
+       </div>
        <canvas id="vPad" class="sigpad" style="max-width:380px;height:110px" aria-label="Quality personnel signature"></canvas>
      </div>
      <div class="actions" style="margin-top:10px">
@@ -1167,7 +1174,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
  <section id="signatories" class="panel hidden">
   <h2>6. Registered Signatories (Auto-Paste Signature)</h2>
   <div class="notice">
-    <b>Auto-Paste Signatures:</b> Monitors and Counter-Checkers can register their signature once below (draw on the pad or upload a signature image). Whenever they submit monitoring or counter-check entries, their registered signature automatically pastes onto the Monitoring Sheet, Counter Check Sheet, and QAC075 PDF reports across all devices.
+    <b>Auto-Paste Signatures:</b> Monitors, Counter-Checkers, and Quality Reviewers / Verifiers can register their signature once below (draw on the pad or upload a signature image). Whenever they submit monitoring, counter-check, or weekly review entries, their registered signature automatically pastes onto the Monitoring Sheet, Counter Check Sheet, Weekly Quality Review, and QAC075 PDF reports across all devices.
   </div>
 
   <div class="grid" style="margin-top:14px">
@@ -1181,9 +1188,11 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
     <div class="field">
       <label for="regSigRole">ROLE *</label>
       <select id="regSigRole">
+        <option value="All">All Roles (Monitor, Counter-Checker &amp; Quality Reviewer)</option>
         <option value="Both">Both (Monitor &amp; Counter-Checker)</option>
         <option value="Monitor">Monitor Only (PLI)</option>
         <option value="Counter-Checker">Counter-Checker Only (OIC / PLI)</option>
+        <option value="Verifier">Quality Reviewer / Verifier Only (QA)</option>
       </select>
     </div>
   </div>
@@ -1658,6 +1667,19 @@ async function resetAllRecords(){
 }
 
 // ===== Registered Signatories & Auto-Paste Signature =====
+const verifierList = [
+  "Jerwin Mendoza",
+  "Ronalyn Luza",
+  "Joshua Francisco",
+  "Haniesa Nalog",
+  "Alicia Vigo",
+  "Jonalyn Pascual",
+  "Annabel Senita",
+  "Cleo Ann Francisco"
+], OTHER = "Other (specify)";
+const pickVal=(a,b)=>($(a)&&$(a).value===OTHER)?($(b)?$(b).value.trim():""):($(a)?$(a).value:"");
+const vName=()=>pickVal("verifier","verifierOther");
+
 function normSigKey(name){
   return String(name || "").trim().toUpperCase().replace(/\s+/g, " ");
 }
@@ -1667,7 +1689,8 @@ function getRegisteredSig(name, role){
   if(!k) return "";
   const entry = registeredSigs[k];
   if(!entry || !entry.sig) return "";
-  if(!role || !entry.role || entry.role === "Both") return entry.sig;
+  if(!role || !entry.role || entry.role === "All") return entry.sig;
+  if(entry.role === "Both") return (role === "Monitor" || role === "Counter-Checker") ? entry.sig : "";
   return entry.role === role ? entry.sig : "";
 }
 
@@ -1707,6 +1730,36 @@ function allKnownPersonnel(){
   });
   Object.keys(registeredSigs).sort().forEach(k => {
     const entry = registeredSigs[k];
+    if(entry && entry.role === "Verifier") return;
+    const nk = normSigKey((entry && entry.name) || k);
+    if(nk && !seen.has(nk)) seen.set(nk, (entry && entry.name) || k);
+  });
+  return Array.from(seen.values());
+}
+
+function allKnownVerifiers(){
+  const seen = new Map();
+  verifierList.forEach(p => {
+    const k = normSigKey(p);
+    if(k && !seen.has(k)) seen.set(k, p);
+  });
+  Object.keys(registeredSigs).sort().forEach(k => {
+    const entry = registeredSigs[k];
+    if(!entry || (entry.role !== "Verifier" && entry.role !== "All")) return;
+    const nk = normSigKey(entry.name || k);
+    if(nk && !seen.has(nk)) seen.set(nk, entry.name || k);
+  });
+  return Array.from(seen.values());
+}
+
+function allKnownSignatoryNames(){
+  const seen = new Map();
+  [...personnel, ...verifierList].forEach(p => {
+    const k = normSigKey(p);
+    if(k && !seen.has(k)) seen.set(k, p);
+  });
+  Object.keys(registeredSigs).sort().forEach(k => {
+    const entry = registeredSigs[k];
     const nk = normSigKey((entry && entry.name) || k);
     if(nk && !seen.has(nk)) seen.set(nk, (entry && entry.name) || k);
   });
@@ -1731,14 +1784,49 @@ function refreshPersonnelOptions(){
     chkSel.add(new Option("Others (specify)", "Others"));
     if(cur && Array.from(chkSel.options).some(o => o.value === cur)) chkSel.value = cur;
   }
+  const verSel = $("verifier");
+  if(verSel){
+    const cur = verSel.value;
+    const verList = allKnownVerifiers();
+    verSel.innerHTML = '<option value="">Select name</option>';
+    verList.forEach(p => verSel.add(new Option(p, p)));
+    verSel.add(new Option(OTHER, OTHER));
+    if(cur && Array.from(verSel.options).some(o => o.value === cur)) verSel.value = cur;
+  }
   const regSel = $("regSigSelect");
   if(regSel){
     const cur = regSel.value;
+    const allNames = allKnownSignatoryNames();
     regSel.innerHTML = '<option value="">Select personnel</option>';
-    list.forEach(p => regSel.add(new Option(p, p)));
+    allNames.forEach(p => regSel.add(new Option(p, p)));
     regSel.add(new Option("Others (specify)", "Others"));
     if(cur && Array.from(regSel.options).some(o => o.value === cur)) regSel.value = cur;
   }
+}
+
+function openSignatoryPrefill(name, defaultRole){
+  showTab("signatories");
+  refreshPersonnelOptions();
+  const sel = $("regSigSelect");
+  const oth = $("regSigOther");
+  const cleanName = String(name || "").trim();
+  if(sel && cleanName){
+    const key = normSigKey(cleanName);
+    const matchOpt = Array.from(sel.options).find(o => normSigKey(o.value) === key);
+    if(matchOpt){
+      sel.value = matchOpt.value;
+      if(oth){ oth.value = ""; oth.classList.add("hidden"); }
+    } else {
+      sel.value = "Others";
+      if(oth){ oth.classList.remove("hidden"); oth.value = cleanName; }
+    }
+  }
+  if($("regSigRole") && defaultRole){
+    const existing = cleanName ? registeredSigs[normSigKey(cleanName)] : null;
+    $("regSigRole").value = (existing && existing.role) ? existing.role : defaultRole;
+  }
+  const pad = $("regSigPad");
+  if(pad){ initPad(pad); pad.scrollIntoView({ behavior: "smooth", block: "center" }); }
 }
 
 function updateFormSigHints(){
@@ -1751,7 +1839,7 @@ function updateFormSigHints(){
     } else if(getRegisteredSig(mon, "Monitor")){
       monEl.innerHTML = '<span style="color:#15803d;font-weight:700">🟢 Auto-signature registered — will paste automatically</span>';
     } else {
-      monEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="showTab(\'signatories\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
+      monEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="openSignatoryPrefill($(\'monitor\').value===\'Others\'?($(\'monitorOther\')?$(\'monitorOther\').value:\'\'):$(\'monitor\').value,\'Monitor\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
     }
   }
   const chkEl = $("chkSigHint");
@@ -1763,7 +1851,27 @@ function updateFormSigHints(){
     } else if(getRegisteredSig(chk, "Counter-Checker")){
       chkEl.innerHTML = '<span style="color:#15803d;font-weight:700">🟢 Auto-signature registered — will paste automatically</span>';
     } else {
-      chkEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="showTab(\'signatories\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
+      chkEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="openSignatoryPrefill($(\'cChecker\').value===\'Others\'?($(\'cCheckerOther\')?$(\'cCheckerOther\').value:\'\'):$(\'cChecker\').value,\'Counter-Checker\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
+    }
+  }
+  const verEl = $("verSigHint");
+  const verPrev = $("verAutoSigPreview");
+  const verImg = $("verAutoSigImg");
+  if($("verifier")){
+    const ver = vName();
+    const regVerSig = ver ? getRegisteredSig(ver, "Verifier") : "";
+    if(!ver){
+      if(verEl) verEl.innerHTML = "";
+      if(verPrev) verPrev.classList.add("hidden");
+      if(verImg) verImg.removeAttribute("src");
+    } else if(regVerSig){
+      if(verEl) verEl.innerHTML = '<span style="color:#15803d;font-weight:700">🟢 Auto-signature registered — will paste automatically on submit</span>';
+      if(verImg) verImg.src = regVerSig;
+      if(verPrev) verPrev.classList.remove("hidden");
+    } else {
+      if(verPrev) verPrev.classList.add("hidden");
+      if(verImg) verImg.removeAttribute("src");
+      if(verEl) verEl.innerHTML = '⚪ No registered signature yet — <a href="#" onclick="openSignatoryPrefill(vName(),\'Verifier\');return false" style="color:var(--blue);font-weight:700;text-decoration:underline">Register in Signatories</a>';
     }
   }
 }
@@ -1781,7 +1889,15 @@ function initRegSigUI(){
         else oth.value = "";
       }
       const existing = !isOther && registeredSigs[normSigKey(this.value)];
-      if(existing && $("regSigRole") && existing.role) $("regSigRole").value = existing.role;
+      if($("regSigRole")){
+        if(existing && existing.role){
+          $("regSigRole").value = existing.role;
+        } else if(!isOther){
+          const key = normSigKey(this.value);
+          const isPresetVerifier = verifierList.some(v => normSigKey(v) === key) && !personnel.some(p => normSigKey(p) === key);
+          $("regSigRole").value = isPresetVerifier ? "Verifier" : "All";
+        }
+      }
     });
   }
   const fileInp = $("regSigFile");
@@ -1824,7 +1940,7 @@ function clearRegSigForm(resetName){
   if(resetName){
     if($("regSigSelect")) $("regSigSelect").value = "";
     if($("regSigOther")){ $("regSigOther").value = ""; $("regSigOther").classList.add("hidden"); }
-    if($("regSigRole")) $("regSigRole").value = "Both";
+    if($("regSigRole")) $("regSigRole").value = "All";
   }
 }
 
@@ -1900,7 +2016,7 @@ function renderRegisteredSigs(){
   const keys = Object.keys(registeredSigs).sort();
   if(title) title.textContent = `Registered Signatories (${keys.length})`;
   if(!keys.length){
-    box.innerHTML = '<div style="grid-column:1/-1;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;color:#64748b;font-size:13px;">No registered signatories yet. Register a Monitor or Counter-Checker above to enable automatic signature pasting.</div>';
+    box.innerHTML = '<div style="grid-column:1/-1;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;color:#64748b;font-size:13px;">No registered signatories yet. Register a Monitor, Counter-Checker, or Quality Reviewer above to enable automatic signature pasting.</div>';
     return;
   }
   box.innerHTML = keys.map(k => {
@@ -1908,12 +2024,13 @@ function renderRegisteredSigs(){
     const name = entry.name || k;
     const role = entry.role || "Both";
     const safeKey = esc(k).replace(/'/g, "\\'");
-    const roleColor = role === "Monitor" ? "#0369a1" : (role === "Counter-Checker" ? "#7c3aed" : "#047857");
-    const roleBg = role === "Monitor" ? "#e0f2fe" : (role === "Counter-Checker" ? "#ede9fe" : "#d1fae5");
+    const roleLabel = role === "Verifier" ? "Quality Reviewer" : (role === "All" ? "All Roles" : role);
+    const roleColor = role === "Monitor" ? "#0369a1" : (role === "Counter-Checker" ? "#7c3aed" : (role === "Verifier" ? "#b45309" : (role === "All" ? "#0f766e" : "#047857")));
+    const roleBg = role === "Monitor" ? "#e0f2fe" : (role === "Counter-Checker" ? "#ede9fe" : (role === "Verifier" ? "#fef3c7" : (role === "All" ? "#ccfbf1" : "#d1fae5")));
     return `<div style="background:#ffffff;border:1px solid #d2deea;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 4px rgba(14,41,64,0.05)">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
         <b style="font-size:12.5px;color:var(--navy);line-height:1.25">${esc(name)}</b>
-        <span style="background:${roleBg};color:${roleColor};font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap">${esc(role)}</span>
+        <span style="background:${roleBg};color:${roleColor};font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap">${esc(roleLabel)}</span>
       </div>
       <div style="background:#f8fafc;border:1px dashed #cbd5e1;border-radius:6px;height:68px;display:flex;align-items:center;justify-content:center;padding:4px">
         ${entry.sig ? `<img src="${entry.sig}" alt="Registered signature for ${esc(name)}" style="max-height:58px;max-width:100%;object-fit:contain">` : '<span style="color:#94a3b8;font-size:11px">No image</span>'}
@@ -3186,7 +3303,7 @@ function buildQAC075Html(d, sh, hideActions){
 
   const weekDone = (weeklyVer[wkStart(d)] || []).slice(-1)[0];
   const revName = (weekDone && weekDone.verifier) || "Quality Assurance Supervisor";
-  const revSig = (weekDone && weekDone.sig) || "";
+  const revSig = (weekDone && weekDone.sig) || (weekDone && weekDone.verifier ? getRegisteredSig(weekDone.verifier, "Verifier") : "") || "";
   const revStatus = (weekDone && weekDone.decision) || (recs.some(r => r.verification === "Reviewed") ? "Reviewed" : "Pending QA Audit");
 
   // Build Table Rows
@@ -3773,7 +3890,8 @@ function renderWeeks(){
  let keys=[...new Set(data.map(r=>wkStart(sd(r))))].sort().reverse();
  $("weekBody").innerHTML=keys.map(k=>{
   let w=weekStatus(k),dev=w.rs.filter(r=>r.assessment==="Deviation").length;
-  const revDisplay = w.last ? `<b>${esc(w.last.verifier)}</b><br><small style="color:#64748b">${w.last.date ? w.last.date.replace("T"," ") : ""}</small>${w.last.sig ? `<img src="${w.last.sig}" alt="Signature" style="display:block;height:34px;max-width:130px;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:4px;margin-top:3px">` : ""}` : '<span style="color:#94a3b8">—</span>';
+  const revSig = w.last ? (w.last.sig || getRegisteredSig(w.last.verifier, "Verifier")) : "";
+  const revDisplay = w.last ? `<b>${esc(w.last.verifier)}</b><br><small style="color:#64748b">${w.last.date ? w.last.date.replace("T"," ") : ""}</small>${revSig ? `<img src="${revSig}" alt="Signature" style="display:block;height:34px;max-width:130px;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:4px;margin-top:3px">` : ""}` : '<span style="color:#94a3b8">—</span>';
    return `<tr><td><b>${esc(wkLabel(k))}</b></td><td>${w.rs.length}</td><td>${dev?`<b style="color:#a42b21">${dev}</b>`:0}</td><td>${badge(w.st)}</td><td>${revDisplay}</td><td><button class="secondary" onclick="openWeek('${k}')">${w.pend?"Review &amp; Sign":"View / Edit"}</button></td></tr>`;
  }).join("")||'<tr><td colspan="7">No monitoring records yet.</td></tr>';
 }
@@ -3806,25 +3924,13 @@ function clearPad(c){
 function gotoSheet(d,sh){
  $("sheetDate").value=d;$("sheetShift").value=sh;showTab("records");window.scrollTo({top:0,behavior:"smooth"});
 }
-const verifierList = [
-  "Jerwin Mendoza",
-  "Ronalyn Luza",
-  "Joshua Francisco",
-  "Haniesa Nalog",
-  "Alicia Vigo",
-  "Jonalyn Pascual",
-  "Annabel Senita",
-  "Cleo Ann Francisco"
-], OTHER = "Other (specify)";
-function fillPick(sel,list){sel.innerHTML='<option value="">Select name</option>'+list.map(n=>`<option>${esc(n)}</option>`).join("")+`<option>${OTHER}</option>`}
-fillPick($("verifier"),verifierList);
-[["verifier","verifierOther"]].forEach(([a,b])=>$(a).addEventListener("change",()=>{const o=$(a).value===OTHER;$(b).classList.toggle("hidden",!o);if(o)$(b).focus();else $(b).value=""}));
-const pickVal=(a,b)=>$(a).value===OTHER?$(b).value.trim():$(a).value;
-const vName=()=>pickVal("verifier","verifierOther");
+[["verifier","verifierOther"]].forEach(([a,b])=>$(a).addEventListener("change",()=>{const o=$(a).value===OTHER;$(b).classList.toggle("hidden",!o);if(o)$(b).focus();else $(b).value="";updateFormSigHints();}));
+if($("verifierOther")) $("verifierOther").addEventListener("input", updateFormSigHints);
 function resetVerifyForm(){
  ["vAction","vResult","vDisp"].forEach(id=>$(id).value="");
  ["verifier","vq2","vq3","vq4"].forEach(id=>$(id).value="");
  ["verifierOther"].forEach(id=>{$(id).value="";$(id).classList.add("hidden")});
+ updateFormSigHints();
 }
 function checksHtml(c){
  if(!c)return"";
@@ -3923,7 +4029,9 @@ function openWeek(k){
 
  // Show previous review and signature if already reviewed
  let done=(weeklyVer[k]||[]);
- $("weekDone").innerHTML=done.map(v=>`<div style="background:#fff;border:1.5px solid #22c55e;border-radius:8px;padding:12px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
+ $("weekDone").innerHTML=done.map(v=>{
+   const vSig = v.sig || getRegisteredSig(v.verifier, "Verifier");
+   return `<div style="background:#fff;border:1.5px solid #22c55e;border-radius:8px;padding:12px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
      <div>
        <span style="background:#16a34a;color:#fff;font-weight:700;font-size:11px;padding:2px 8px;border-radius:4px">${esc(v.decision)}</span>
@@ -3935,8 +4043,9 @@ function openWeek(k){
    <div style="margin-top:6px;font-size:12.5px;color:#334155"><b>Remarks:</b> ${esc(v.remarks||"—")}</div>
    ${checksHtml(v.checks)}
    ${devHtml(v.dev)}
-   ${v.sig ? `<div style="margin-top:8px"><small style="display:block;color:#64748b;font-weight:700">REVIEWER SIGNATURE:</small><img src="${v.sig}" alt="Reviewer Signature" style="display:block;height:65px;max-width:200px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;margin-top:4px"></div>` : ""}
- </div>`).join("");
+   ${vSig ? `<div style="margin-top:8px"><small style="display:block;color:#64748b;font-weight:700">REVIEWER SIGNATURE:</small><img src="${vSig}" alt="Reviewer Signature" style="display:block;height:65px;max-width:200px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;margin-top:4px"></div>` : ""}
+ </div>`;
+ }).join("");
  $("weekDone").classList.toggle("hidden",!done.length);
 
  const isDone = Boolean(done.length && !w.pend);
@@ -3952,7 +4061,7 @@ function openWeek(k){
   $("verifyRemarks").value="";
  }
  $("weekEditor").classList.remove("hidden");
- if(!isDone){initPad($("vPad"));clearPad($("vPad"))}
+ if(!isDone){initPad($("vPad"));clearPad($("vPad"));updateFormSigHints();}
  $("weekEditor").scrollIntoView({behavior:"smooth",block:"start"});
 }
 
@@ -3961,6 +4070,7 @@ function reOpenReviewForm(){
  $("weekCloseBtn").classList.add("hidden");
  initPad($("vPad"));
  clearPad($("vPad"));
+ updateFormSigHints();
 }
 
 window.toggleRevGroup=function(gId){
@@ -3979,14 +4089,17 @@ window.toggleAllRevGroups=function(open){
 function closeWeek(){$("weekEditor").classList.add("hidden");selectedWeek=null}
 function submitWeek(){
  if(!selectedWeek)return;let k=selectedWeek,w=weekStatus(k);
- if(!vName()||!$("verifyDate").value||!$("verifyRemarks").value.trim()){alert("Please complete the reviewer name (select from the list, or specify if Other), review date/time, and review remarks.");return}
+ const name=vName();
+ if(!name||!$("verifyDate").value||!$("verifyRemarks").value.trim()){alert("Please complete the reviewer name (select from the list, or specify if Other), review date/time, and review remarks.");return}
  if(!$("vq2").value||!$("vq3").value||!$("vq4").value){alert("Please answer all three review questions.");return}
  let hasDev=w.rs.some(r=>r.assessment==="Deviation");
  if(hasDev&&(!$("vAction").value.trim()||!$("vResult").value.trim()||!$("vDisp").value.trim())){alert("This week has deviation(s). Please complete Action Taken, Result of Action Taken, and Product Disposition (type N/A if none).");return}
- if($("vPad").dataset.has!=="1"){alert("Please sign in the signature box.");return}
- let pend=w.rs.filter(r=>!r.verification || r.verification==="Pending Verification" || r.verification==="Pending Review" || r.verification==="Reviewed" || r.verification==="Verified"),dec=$("decision").value,name=vName(),dt=$("verifyDate").value,rm=$("verifyRemarks").value.trim();
+ const regVerSig=getRegisteredSig(name,"Verifier");
+ const finalSig=($("vPad").dataset.has==="1")?compactSig($("vPad")):regVerSig;
+ if(!finalSig){alert("Please sign in the signature box (or register your signature in Signatories first).");return}
+ let pend=w.rs.filter(r=>!r.verification || r.verification==="Pending Verification" || r.verification==="Pending Review" || r.verification==="Reviewed" || r.verification==="Verified"),dec=$("decision").value,dt=$("verifyDate").value,rm=$("verifyRemarks").value.trim();
  pend.forEach(r=>{r.verification=dec;r.verifier=name;r.verifyDate=dt;r.decisionRemarks=rm});
- (weeklyVer[k]=weeklyVer[k]||[]).push({verifier:name,date:dt,decision:dec,remarks:rm,sig:compactSig($("vPad")),count:pend.length,checks:{q2:$("vq2").value,q3:$("vq3").value,q4:$("vq4").value},dev:hasDev?{action:$("vAction").value.trim(),result:$("vResult").value.trim(),disp:$("vDisp").value.trim()}:null});
+ (weeklyVer[k]=weeklyVer[k]||[]).push({verifier:name,date:dt,decision:dec,remarks:rm,sig:finalSig,count:pend.length,checks:{q2:$("vq2").value,q3:$("vq3").value,q4:$("vq4").value},dev:hasDev?{action:$("vAction").value.trim(),result:$("vResult").value.trim(),disp:$("vDisp").value.trim()}:null});
  persistLocal();
  save();
  closeWeek();
