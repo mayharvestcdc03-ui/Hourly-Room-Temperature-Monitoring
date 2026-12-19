@@ -889,7 +889,7 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
     <button class="secondary tab-btn" id="tab-counter" onclick="showTab('counter')">⏱️ Counter Check</button>
     <button class="secondary tab-btn" id="tab-verify" onclick="showTab('verify')">🔍 Review</button>
     <button class="secondary tab-btn" id="tab-extremes" onclick="showTab('extremes')">🌡️ Highest &amp; Lowest</button>
-    <button class="secondary tab-btn" id="tab-signatories" onclick="showTab('signatories')">✍️ Signatories</button>
+    <button class="secondary tab-btn" id="tab-signatories" onclick="showTab('signatories')">👥 Personnel &amp; Signatories</button>
     <button class="secondary" onclick="downloadSheetPDF()">📄 Download Official PDF (QAC075)</button>
     <input type="month" id="exportMonth" title="Month to export" style="width:auto">
     <button class="secondary" onclick="exportMonthCSV()">📅 Export Month (CSV)</button>
@@ -1172,7 +1172,57 @@ footer{text-align:center;color:#6b8296;font-size:11.5px;padding:20px;font-weight
  </section>
 
  <section id="signatories" class="panel hidden">
-  <h2>6. Registered Signatories (Auto-Paste Signature)</h2>
+  <div id="persCard">
+    <h2>6. Monitoring Personnel Registry (Add / Edit / Remove)</h2>
+    <div class="notice">
+      <b>Manage Personnel:</b> Magdagdag, mag-edit, o mag-remove dito ng mga personnel (<b>Monitor</b>, <b>Counter-Checker</b>, <b>Quality Reviewer / Verifier</b>, <b>Both</b>, o <b>All</b>) nang hindi na kailangang baguhin sa code at kahit wala pang naka-register na pirma. Awtomatikong mag-a-update ang lahat ng dropdown at naka-sync ito sa Cloud Database sa lahat ng device.
+    </div>
+
+    <div class="grid" style="margin-top:14px">
+      <div class="field">
+        <label for="persNameInput">PERSONNEL NAME *</label>
+        <input id="persNameInput" placeholder="e.g. DELA CRUZ, JUAN" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="persRoleSelect">ROLE *</label>
+        <select id="persRoleSelect">
+          <option value="Both" selected>Both (Monitor &amp; Counter-Checker)</option>
+          <option value="Monitor">Monitor Only (PLI)</option>
+          <option value="Counter-Checker">Counter-Checker Only (OIC / PLI)</option>
+          <option value="Verifier">Quality Reviewer / Verifier Only (QA)</option>
+          <option value="All">All Roles (Monitor, Counter-Checker &amp; Quality Reviewer)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions" style="margin-top:12px">
+      <button type="button" id="persSaveBtn" onclick="savePersonnelEntry()">➕ Register Personnel</button>
+      <button type="button" class="secondary hidden" id="persCancelBtn" onclick="resetPersForm()">Cancel Edit</button>
+      <button type="button" class="secondary hidden" id="persRestoreBtn" onclick="restoreDefaultPersonnel()">↺ Restore Default List</button>
+    </div>
+
+    <h3 id="persCountTitle" style="margin:18px 0 8px;font-size:14px;color:var(--navy)">Monitoring Personnel (0)</h3>
+    <div class="grid" style="margin-bottom:8px">
+      <div class="field">
+        <label for="persSearch">SEARCH PERSONNEL</label>
+        <input type="search" id="persSearch" placeholder="Search name..." autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="persRoleFilter">FILTER BY ROLE</label>
+        <select id="persRoleFilter">
+          <option value="All">All Roles</option>
+          <option value="Monitor">Monitor (PLI)</option>
+          <option value="Counter-Checker">Counter-Checker (OIC / PLI)</option>
+          <option value="Verifier">Quality Reviewer / Verifier (QA)</option>
+        </select>
+      </div>
+    </div>
+    <div id="personnelRegList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:10px"></div>
+  </div>
+
+  <hr style="border:0;border-top:1px solid #d2deea;margin:24px 0">
+
+  <h2 id="sigSectionHeading">7. Registered Signatories (Auto-Paste Signature)</h2>
   <div class="notice">
     <b>Auto-Paste Signatures:</b> Monitors, Counter-Checkers, and Quality Reviewers / Verifiers can register their signature once below (draw on the pad or upload a signature image). Whenever they submit monitoring, counter-check, or weekly review entries, their registered signature automatically pastes onto the Monitoring Sheet, Counter Check Sheet, Weekly Quality Review, and QAC075 PDF reports across all devices.
   </div>
@@ -1305,6 +1355,7 @@ let sheetSigs=JSON.parse(localStorage.getItem("hourlyTempSheetSigs")||"{}");
 let counterSigs=JSON.parse(localStorage.getItem("hourlyTempCounterSheetSigs")||"{}");
 let weeklyVer=JSON.parse(localStorage.getItem("hourlyTempWeeklyVerifications")||"{}");
 let registeredSigs={};
+let registeredPersonnel={};
 let roomThermos=JSON.parse(localStorage.getItem("mhc_room_thermos_v1")||"{}");
 let selectedVerify=null, selectedWeek=null;
 
@@ -1366,7 +1417,7 @@ function getFullPayload(){
 // --- helpers ---
 function fnv(str){ let h=0x811c9dc5; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193); } return (h>>>0).toString(36)+":"+str.length; }
 const recKey = r => String(r.id || `${r.date}_${r.time}_${r.area}`);
-const DOC_MAPS = { sheetSig: () => sheetSigs, counterSig: () => counterSigs, weekly: () => weeklyVer, signatory: () => registeredSigs };
+const DOC_MAPS = { sheetSig: () => sheetSigs, counterSig: () => counterSigs, weekly: () => weeklyVer, signatory: () => registeredSigs, personnel: () => registeredPersonnel };
 
 // All local documents as Map("kind|key" -> {kind,key,data})
 function localDocs(){
@@ -1402,7 +1453,7 @@ let persistTimer = null;
 function persistLocal(){
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, syncedHash, lastSync, loadedSince })
+    idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, registeredPersonnel, syncedHash, lastSync, loadedSince })
       .catch(e => console.warn("[MHC] IndexedDB save failed:", e));
   }, 800);
 }
@@ -1486,7 +1537,7 @@ function applyRemoteRows(rows){
 }
 
 function rerenderAll(){
-  refreshPersonnelOptions(); render(); renderSheet(); renderCounterSheet(); renderWeeks(); refreshLocks(); renderRegisteredSigs(); updateFormSigHints();
+  refreshPersonnelOptions(); render(); renderSheet(); renderCounterSheet(); renderWeeks(); refreshLocks(); renderPersonnelList(); renderRegisteredSigs(); updateFormSigHints();
 }
 
 function updateHistoryBtn(){
@@ -1536,12 +1587,12 @@ async function pullServerData(overlap){
       if(total > 0) setSyncBadge("syncing", `Downloading records... (${total})`);
     }
     if(isInitial){
-      const { data: sigRows, error: sigErr } = await supabaseClient.from(DOC_TABLE)
+      const { data: metaRows, error: metaErr } = await supabaseClient.from(DOC_TABLE)
         .select("kind,key,data,deleted,updated_at")
-        .eq("kind", "signatory")
+        .in("kind", ["signatory", "personnel"])
         .eq("deleted", false)
         .limit(1000);
-      if(!sigErr && sigRows && applyRemoteRows(sigRows)) changed = true;
+      if(!metaErr && metaRows && applyRemoteRows(metaRows)) changed = true;
       if(!loadedSince || initialCutoff < loadedSince) loadedSince = initialCutoff;
       if(!lastSync) lastSync = new Date().toISOString();
     }
@@ -1619,6 +1670,7 @@ async function bootSync(){
     if(st && st.v === 2){
       data = st.data||[]; cdata = st.cdata||[]; sheetSigs = st.sheetSigs||{}; counterSigs = st.counterSigs||{}; weeklyVer = st.weeklyVer||{};
       registeredSigs = st.registeredSigs||{};
+      registeredPersonnel = st.registeredPersonnel||{};
       syncedHash = st.syncedHash||{}; lastSync = st.lastSync||"";
       loadedSince = st.loadedSince || (st.lastSync ? FULL_HISTORY_ISO : "");
       updateHistoryBtn();
@@ -1661,7 +1713,7 @@ async function resetAllRecords(){
   await ensureHistoryLoaded("ALL");
   data=[]; cdata=[]; sheetSigs={}; counterSigs={}; weeklyVer={};
   await pushSync();
-  await idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, syncedHash, lastSync, loadedSince }).catch(()=>{});
+  await idbSet("state", { v:2, data, cdata, sheetSigs, counterSigs, weeklyVer, registeredSigs, registeredPersonnel, syncedHash, lastSync, loadedSince }).catch(()=>{});
   alert("All saved records have been reset. The system will now reload.");
   location.reload();
 }
@@ -1722,65 +1774,126 @@ function autoPasteCounterSig(rec){
   return true;
 }
 
-function allKnownPersonnel(){
-  const seen = new Map();
-  personnel.forEach(p => {
-    const k = normSigKey(p);
-    if(k && !seen.has(k)) seen.set(k, p);
+const VALID_PERS_ROLES = new Set(["Monitor", "Counter-Checker", "Verifier", "Both", "All"]);
+function normPersRole(r){
+  return VALID_PERS_ROLES.has(r) ? r : "Both";
+}
+
+function getDefaultPersonnelMap(){
+  const map = new Map();
+  let order = 0;
+  personnel.forEach(name => {
+    const k = normSigKey(name);
+    if(!k || map.has(k)) return;
+    map.set(k, { key: k, name, role: "Both", isDefault: true, defaultOrder: order++, updatedAt: "" });
+  });
+  verifierList.forEach(name => {
+    const k = normSigKey(name);
+    if(!k) return;
+    if(map.has(k)){
+      map.get(k).role = "All";
+    } else {
+      map.set(k, { key: k, name, role: "Verifier", isDefault: true, defaultOrder: order++, updatedAt: "" });
+    }
+  });
+  return map;
+}
+
+function getActivePersonnelEntries(){
+  const defaultMap = getDefaultPersonnelMap();
+  const activeMap = new Map();
+  defaultMap.forEach((v, k) => activeMap.set(k, Object.assign({}, v)));
+  Object.keys(registeredPersonnel).forEach(k => {
+    const entry = registeredPersonnel[k];
+    if(!entry || typeof entry !== "object") return;
+    if(entry.removed === true){
+      activeMap.delete(k);
+    } else if(entry.name){
+      const def = defaultMap.get(k);
+      activeMap.set(k, {
+        key: k,
+        name: String(entry.name).trim(),
+        role: normPersRole(entry.role),
+        isDefault: !!def,
+        defaultOrder: def ? def.defaultOrder : Infinity,
+        updatedAt: entry.updatedAt || ""
+      });
+    }
   });
   Object.keys(registeredSigs).sort().forEach(k => {
     const entry = registeredSigs[k];
-    if(entry && entry.role === "Verifier") return;
-    const nk = normSigKey((entry && entry.name) || k);
-    if(nk && !seen.has(nk)) seen.set(nk, (entry && entry.name) || k);
+    if(!entry || typeof entry !== "object") return;
+    const nk = normSigKey(entry.name || k);
+    if(!nk || activeMap.has(nk)) return;
+    if(registeredPersonnel[nk] && registeredPersonnel[nk].removed === true) return;
+    activeMap.set(nk, {
+      key: nk,
+      name: String(entry.name || k).trim(),
+      role: normPersRole(entry.role),
+      isDefault: false,
+      defaultOrder: Infinity,
+      updatedAt: entry.updatedAt || ""
+    });
   });
-  return Array.from(seen.values());
+  return Array.from(activeMap.values()).sort((a, b) => {
+    if(a.defaultOrder !== b.defaultOrder) return a.defaultOrder - b.defaultOrder;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function getRemovedDefaultCount(){
+  const defaultMap = getDefaultPersonnelMap();
+  let count = 0;
+  defaultMap.forEach((_, k) => {
+    if(registeredPersonnel[k] && registeredPersonnel[k].removed === true) count++;
+  });
+  return count;
+}
+
+function allKnownMonitors(){
+  return getActivePersonnelEntries()
+    .filter(e => e.role === "Monitor" || e.role === "Both" || e.role === "All")
+    .map(e => e.name);
+}
+
+function allKnownCheckers(){
+  return getActivePersonnelEntries()
+    .filter(e => e.role === "Counter-Checker" || e.role === "Both" || e.role === "All")
+    .map(e => e.name);
+}
+
+function allKnownPersonnel(){
+  return getActivePersonnelEntries()
+    .filter(e => e.role === "Monitor" || e.role === "Counter-Checker" || e.role === "Both" || e.role === "All")
+    .map(e => e.name);
 }
 
 function allKnownVerifiers(){
-  const seen = new Map();
-  verifierList.forEach(p => {
-    const k = normSigKey(p);
-    if(k && !seen.has(k)) seen.set(k, p);
-  });
-  Object.keys(registeredSigs).sort().forEach(k => {
-    const entry = registeredSigs[k];
-    if(!entry || (entry.role !== "Verifier" && entry.role !== "All")) return;
-    const nk = normSigKey(entry.name || k);
-    if(nk && !seen.has(nk)) seen.set(nk, entry.name || k);
-  });
-  return Array.from(seen.values());
+  return getActivePersonnelEntries()
+    .filter(e => e.role === "Verifier" || e.role === "All")
+    .map(e => e.name);
 }
 
 function allKnownSignatoryNames(){
-  const seen = new Map();
-  [...personnel, ...verifierList].forEach(p => {
-    const k = normSigKey(p);
-    if(k && !seen.has(k)) seen.set(k, p);
-  });
-  Object.keys(registeredSigs).sort().forEach(k => {
-    const entry = registeredSigs[k];
-    const nk = normSigKey((entry && entry.name) || k);
-    if(nk && !seen.has(nk)) seen.set(nk, (entry && entry.name) || k);
-  });
-  return Array.from(seen.values());
+  return getActivePersonnelEntries().map(e => e.name);
 }
 
 function refreshPersonnelOptions(){
-  const list = allKnownPersonnel();
   const monSel = $("monitor");
   if(monSel){
     const cur = monSel.value;
+    const monList = allKnownMonitors();
     monSel.innerHTML = '<option value="">Select personnel</option>';
-    list.forEach(p => monSel.add(new Option(p, p)));
+    monList.forEach(p => monSel.add(new Option(p, p)));
     monSel.add(new Option("Others (specify)", "Others"));
     if(cur && Array.from(monSel.options).some(o => o.value === cur)) monSel.value = cur;
   }
   const chkSel = $("cChecker");
   if(chkSel){
     const cur = chkSel.value;
+    const chkList = allKnownCheckers();
     chkSel.innerHTML = '<option value="">Select personnel</option>';
-    list.forEach(p => chkSel.add(new Option(p, p)));
+    chkList.forEach(p => chkSel.add(new Option(p, p)));
     chkSel.add(new Option("Others (specify)", "Others"));
     if(cur && Array.from(chkSel.options).some(o => o.value === cur)) chkSel.value = cur;
   }
@@ -1803,6 +1916,168 @@ function refreshPersonnelOptions(){
     if(cur && Array.from(regSel.options).some(o => o.value === cur)) regSel.value = cur;
   }
 }
+
+let editingPersKey = null;
+
+function resetPersForm(){
+  editingPersKey = null;
+  if($("persNameInput")) $("persNameInput").value = "";
+  if($("persRoleSelect")) $("persRoleSelect").value = "Both";
+  if($("persCancelBtn")) $("persCancelBtn").classList.add("hidden");
+  if($("persSaveBtn")) $("persSaveBtn").textContent = "➕ Register Personnel";
+}
+
+function savePersonnelEntry(){
+  const nameEl = $("persNameInput");
+  const roleEl = $("persRoleSelect");
+  if(!nameEl || !roleEl) return;
+  const name = String(nameEl.value || "").trim().replace(/\s+/g, " ");
+  const role = normPersRole(roleEl.value);
+  if(!name){
+    alert("Please enter the personnel name.");
+    nameEl.focus();
+    return;
+  }
+  const key = normSigKey(name);
+  const active = getActivePersonnelEntries();
+  if((!editingPersKey || editingPersKey !== key) && active.some(e => e.key === key)){
+    alert("This personnel is already in the monitoring list.");
+    nameEl.focus();
+    return;
+  }
+  const now = new Date().toISOString();
+  const oldEntry = editingPersKey ? active.find(e => e.key === editingPersKey) : null;
+  if(editingPersKey && editingPersKey !== key){
+    registeredPersonnel[editingPersKey] = {
+      name: oldEntry ? oldEntry.name : ((registeredPersonnel[editingPersKey] && registeredPersonnel[editingPersKey].name) || editingPersKey),
+      role: oldEntry ? oldEntry.role : ((registeredPersonnel[editingPersKey] && registeredPersonnel[editingPersKey].role) || "Both"),
+      removed: true,
+      updatedAt: now
+    };
+    const oldSig = registeredSigs[editingPersKey];
+    if(oldSig && oldSig.sig){
+      registeredSigs[key] = { name, role, sig: oldSig.sig, updatedAt: now };
+      delete registeredSigs[editingPersKey];
+    }
+  } else if(editingPersKey && editingPersKey === key){
+    const curSig = registeredSigs[key];
+    if(curSig && curSig.sig){
+      registeredSigs[key] = Object.assign({}, curSig, { name, role, updatedAt: now });
+    }
+  }
+  registeredPersonnel[key] = { name, role, removed: false, updatedAt: now };
+  const wasEdit = !!editingPersKey;
+  resetPersForm();
+  persistLocal();
+  triggerServerSync();
+  rerenderAll();
+  toast(wasEdit ? `Updated personnel: ${name}` : `Registered personnel: ${name}`);
+}
+
+function editPersonnelEntry(key){
+  const entry = getActivePersonnelEntries().find(e => e.key === key);
+  if(!entry) return;
+  editingPersKey = key;
+  if($("persNameInput")) $("persNameInput").value = entry.name;
+  if($("persRoleSelect")) $("persRoleSelect").value = normPersRole(entry.role);
+  if($("persCancelBtn")) $("persCancelBtn").classList.remove("hidden");
+  if($("persSaveBtn")) $("persSaveBtn").textContent = "💾 Update Personnel";
+  const card = $("persCard");
+  if(card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  if($("persNameInput")) $("persNameInput").focus();
+}
+
+function removePersonnelEntry(key){
+  const entry = getActivePersonnelEntries().find(e => e.key === key);
+  if(!entry) return;
+  const hasSig = !!(registeredSigs[key] && registeredSigs[key].sig);
+  const msg = hasSig
+    ? `Remove ${entry.name} from monitoring personnel?\n\nTheir registered signature will also be removed.`
+    : `Remove ${entry.name} from monitoring personnel?`;
+  if(!confirm(msg)) return;
+  const now = new Date().toISOString();
+  registeredPersonnel[key] = { name: entry.name, role: entry.role, removed: true, updatedAt: now };
+  if(hasSig) delete registeredSigs[key];
+  if(editingPersKey === key) resetPersForm();
+  persistLocal();
+  triggerServerSync();
+  rerenderAll();
+  toast(`Removed ${entry.name} from monitoring personnel.`);
+}
+
+function restoreDefaultPersonnel(){
+  const defaultMap = getDefaultPersonnelMap();
+  let restored = 0;
+  defaultMap.forEach((_, k) => {
+    if(registeredPersonnel[k] && registeredPersonnel[k].removed === true) restored++;
+  });
+  if(!restored){
+    toast("All default personnel are already active.");
+    return;
+  }
+  if(!confirm(`Restore ${restored} removed default personnel to the list?`)) return;
+  const now = new Date().toISOString();
+  defaultMap.forEach((def, k) => {
+    if(registeredPersonnel[k] && registeredPersonnel[k].removed === true){
+      registeredPersonnel[k] = { name: def.name, role: def.role, removed: false, updatedAt: now };
+    }
+  });
+  persistLocal();
+  triggerServerSync();
+  rerenderAll();
+  toast(`Restored ${restored} default personnel.`);
+}
+
+function renderPersonnelList(){
+  const box = $("personnelRegList");
+  const title = $("persCountTitle");
+  const restoreBtn = $("persRestoreBtn");
+  if(!box) return;
+  const all = getActivePersonnelEntries();
+  if(title) title.textContent = `Monitoring Personnel (${all.length})`;
+  if(restoreBtn) restoreBtn.classList.toggle("hidden", getRemovedDefaultCount() === 0);
+  const q = ($("persSearch") ? $("persSearch").value : "").trim().toLowerCase();
+  const rf = ($("persRoleFilter") ? $("persRoleFilter").value : "All") || "All";
+  const rows = all.filter(p => {
+    const qOk = !q || p.name.toLowerCase().includes(q);
+    const roleOk = rf === "All" ||
+      p.role === "All" ||
+      p.role === rf ||
+      (p.role === "Both" && (rf === "Monitor" || rf === "Counter-Checker"));
+    return qOk && roleOk;
+  });
+  if(!rows.length){
+    box.innerHTML = `<div style="grid-column:1/-1;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;color:#64748b;font-size:13px;">${all.length ? "No personnel match your search or role filter." : "No active monitoring personnel yet. Register one above."}</div>`;
+    return;
+  }
+  box.innerHTML = rows.map(p => {
+    const role = normPersRole(p.role);
+    const hasSig = !!(registeredSigs[p.key] && registeredSigs[p.key].sig);
+    const safeKey = esc(p.key).replace(/'/g, "\\'");
+    const safeName = esc(p.name).replace(/'/g, "\\'");
+    const roleLabel = role === "Verifier" ? "Quality Reviewer" : (role === "All" ? "All Roles" : role);
+    const roleColor = role === "Monitor" ? "#0369a1" : (role === "Counter-Checker" ? "#7c3aed" : (role === "Verifier" ? "#b45309" : (role === "All" ? "#0f766e" : "#047857")));
+    const roleBg = role === "Monitor" ? "#e0f2fe" : (role === "Counter-Checker" ? "#ede9fe" : (role === "Verifier" ? "#fef3c7" : (role === "All" ? "#ccfbf1" : "#d1fae5")));
+    const sigBg = hasSig ? "#dcfce7" : "#f1f5f9";
+    const sigColor = hasSig ? "#15803d" : "#64748b";
+    return `<div style="background:#ffffff;border:1px solid #d2deea;border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 4px rgba(14,41,64,0.05)">
+      <div style="font-size:12.5px;font-weight:700;color:var(--navy);line-height:1.25;word-break:break-word">${esc(p.name)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
+        <span style="background:${roleBg};color:${roleColor};font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap">${esc(roleLabel)}</span>
+        <span style="background:${sigBg};color:${sigColor};font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap">${hasSig ? "✓ Signed" : "No signature"}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;margin-top:auto">
+        <button type="button" class="secondary" onclick="openSignatoryPrefill('${safeName}','${esc(role)}')" style="padding:4px 9px;font-size:11px">${hasSig ? "Edit sig" : "Register sig"}</button>
+        <button type="button" class="secondary" onclick="editPersonnelEntry('${safeKey}')" style="padding:4px 9px;font-size:11px">Edit</button>
+        <button type="button" class="secondary" onclick="removePersonnelEntry('${safeKey}')" style="padding:4px 9px;font-size:11px;color:#b91c1c;border-color:#fecaca">Remove</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+if($("persNameInput")) $("persNameInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); savePersonnelEntry(); } });
+if($("persSearch")) $("persSearch").addEventListener("input", renderPersonnelList);
+if($("persRoleFilter")) $("persRoleFilter").addEventListener("change", renderPersonnelList);
 
 function openSignatoryPrefill(name, defaultRole){
   showTab("signatories");
@@ -1894,8 +2169,8 @@ function initRegSigUI(){
           $("regSigRole").value = existing.role;
         } else if(!isOther){
           const key = normSigKey(this.value);
-          const isPresetVerifier = verifierList.some(v => normSigKey(v) === key) && !personnel.some(p => normSigKey(p) === key);
-          $("regSigRole").value = isPresetVerifier ? "Verifier" : "All";
+          const activePers = getActivePersonnelEntries().find(p => p.key === key);
+          $("regSigRole").value = activePers ? normPersRole(activePers.role) : "All";
         }
       }
     });
@@ -1963,12 +2238,17 @@ function saveRegisteredSig(){
   }
   const role = ($("regSigRole") && $("regSigRole").value) || "Both";
   const key = normSigKey(cleanName);
+  const now = new Date().toISOString();
   registeredSigs[key] = {
     name: cleanName,
     role: role,
     sig: compactSig(pad),
-    updatedAt: new Date().toISOString()
+    updatedAt: now
   };
+  const activePers = getActivePersonnelEntries().find(p => p.key === key);
+  if(!activePers || activePers.role !== role || (registeredPersonnel[key] && registeredPersonnel[key].removed === true)){
+    registeredPersonnel[key] = { name: cleanName, role: normPersRole(role), removed: false, updatedAt: now };
+  }
   clearRegSigForm(true);
   persistLocal();
   triggerServerSync();
@@ -2653,7 +2933,7 @@ function showTab(tab){
  }
  else if(tab==="verify"){renderWeeks()}
  else if(tab==="extremes"){updateTemperatureExtremes()}
- else if(tab==="signatories"){initPad($("regSigPad"));renderRegisteredSigs();}
+ else if(tab==="signatories"){initPad($("regSigPad"));renderPersonnelList();renderRegisteredSigs();}
 }
 
 let currentExtPeriod = 'today';
